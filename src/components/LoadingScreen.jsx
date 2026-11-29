@@ -19,7 +19,7 @@ export default function LoadingScreen({ onFinished }) {
     }
 
     // Progress animation for desktop
-    const duration = 1600; // 1.6s
+    const duration = 1800; // 1.8s smooth progression
     const startTime = performance.now();
 
     const interval = setInterval(() => {
@@ -31,9 +31,9 @@ export default function LoadingScreen({ onFinished }) {
         clearInterval(interval);
         setTimeout(() => {
           if (onFinished) onFinished();
-        }, 300);
+        }, 320);
       }
-    }, 30);
+    }, 25);
 
     return () => clearInterval(interval);
   }, [bypassedMobile, onFinished]);
@@ -83,50 +83,74 @@ export default function LoadingScreen({ onFinished }) {
           </button>
         </motion.div>
       ) : (
-        <motion.div
-          className="loading-card"
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
-        >
-          {/* Animated Botanical Emblem */}
-          <div className="loading-emblem-wrap">
-            <div className="loading-emblem-pulse" />
-            <div className="loading-emblem-core">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#34D399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 22v-8" />
-                <path d="M12 14c-4 0-7-3-7-7 4 0 7 3 7 7z" />
-                <path d="M12 14c4 0 7-3 7-7-4 0-7 3-7 7z" />
-                <circle cx="12" cy="7" r="2" fill="#10B981" />
-              </svg>
+        <>
+          <motion.div
+            className="loading-card"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.4, ease: 'easeOut' }}
+          >
+            {/* Animated Botanical Emblem */}
+            <div className="loading-emblem-wrap">
+              <div className="loading-emblem-pulse" />
+              <div className="loading-emblem-core">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#34D399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22v-8" />
+                  <path d="M12 14c-4 0-7-3-7-7 4 0 7 3 7 7z" />
+                  <path d="M12 14c4 0 7-3 7-7-4 0-7 3-7 7z" />
+                  <circle cx="12" cy="7" r="2" fill="#10B981" />
+                </svg>
+              </div>
             </div>
-          </div>
 
-          <h1 className="loading-title">Type Bloom</h1>
-          <div className="loading-subtitle">Generative Botanical Typography</div>
+            <h1 className="loading-title">Type Bloom</h1>
+            <div className="loading-subtitle">Botanical Typography Studio</div>
 
-          {/* Progress bar */}
-          <div className="loading-progress-track">
-            <div
-              className="loading-progress-fill"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <div className="loading-percent-text">{progress}%</div>
+            {/* Hairline Progress Track */}
+            <div className="loading-progress-track">
+              <div
+                className="loading-progress-fill"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
 
-          {/* Notice Badge */}
-          <div className="loading-platform-badge">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <span>Not for Android or iOS</span>
-          </div>
-          <div className="loading-platform-sub">
-            Designed for Desktop keyboards & displays
-          </div>
-        </motion.div>
+            {/* Notice Badge */}
+            <div className="loading-platform-badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span>Not for Android or iOS</span>
+            </div>
+            <div className="loading-platform-sub">
+              Desktop keyboard & display required
+            </div>
+          </motion.div>
+
+          {/* Left Bottom Percentage with Consolas Font */}
+          <motion.div
+            className="loading-bottom-left"
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.35, delay: 0.1 }}
+          >
+            <div className="loading-bottom-tag">LOADING SYSTEM</div>
+            <div className="loading-bottom-percent">{progress}%</div>
+          </motion.div>
+
+          {/* Bottom Right Studio Metadata */}
+          <motion.div
+            className="loading-bottom-right"
+            aria-hidden="true"
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.35, delay: 0.1 }}
+          >
+            <span>TYPE BLOOM // V1.0</span>
+            <span>PHYSICAL KEYBOARD REQUIRED</span>
+          </motion.div>
+        </>
       )}
     </motion.div>
   );
