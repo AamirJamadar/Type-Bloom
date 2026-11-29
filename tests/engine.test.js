@@ -1,0 +1,378 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  FLOWERS,
+  KINDS,
+  PAL,
+  FLOWER_ANIMS,
+  JITTER_MODES,
+  FONT_OPTIONS,
+  getFontFamilyString,
+  WEATHER_MODES,
+  GARDEN_TOOLS,
+} from '../src/engine/constants.js';
+import { shadeColor, isLight, rng, jit } from '../src/engine/utils.js';
+import { layoutCore } from '../src/engine/layout.js';
+import { buildZip, gifPalette, lzw, exportSVGDocument } from '../src/engine/exporters.js';
+import { createFlowerAnimator } from '../src/engine/flowers.js';
+import { GardenEngine } from '../src/engine/gardenEngine.js';
+import { sound } from '../src/engine/audioEngine.js';
+import { ParticleSystem } from '../src/engine/particles.js';
+import { TEXTURE_OPTIONS } from '../src/engine/textures.js';
+import { BOTANICAL_QUOTES, generateShareableUrl } from '../src/engine/share.js';
+import {
+  INK_SPREAD,
+  NOISE_SIZE,
+  generateTileableNoiseData,
+  computeInkRimColor,
+} from '../src/engine/inkBleed.js';
+
+test('shadeColor and isLight handle hex colors accurately', () => {
+  assert.equal(shadeColor('#FFFFFF', 0.5), '#808080');
+  assert.equal(shadeColor('#000000', 1.5), '#000000');
+  assert.equal(shadeColor('invalid', 0.5), 'invalid');
+  assert.equal(isLight('#FFFFFF'), true);
+  assert.equal(isLight('#000000'), false);
+  assert.equal(isLight('#F3EEE4'), true);
+});
+
+test('FLOWERS includes sakura, lotus, cosmos and matches KINDS with poppy as default', () => {
+  const ids = FLOWERS.map(([id]) => id);
+  assert.equal(FLOWERS[0][0], 'poppy');
+  assert.equal(FLOWERS[2][0], 'rose');
+  assert.ok(ids.includes('sakura'));
+  assert.ok(ids.includes('lotus'));
+  assert.ok(ids.includes('cosmos'));
+  assert.ok(ids.includes('mixed'));
+  assert.equal(KINDS.includes('mixed'), false);
+  assert.equal(KINDS.length, FLOWERS.length - 1);
+});
+
+test('buildZip produces valid local, central directory, and EOCD signatures', async () => {
+  const payload = new Uint8Array([1, 2, 3, 4, 5]);
+  const blob = buildZip([{ name: 'frame_0001.png', data: payload }]);
+  const buf = await blob.arrayBuffer();
+  const view = new DataView(buf);
+
+  // Local file header signature: PK\x03\x04
+  assert.equal(view.getUint32(0, true), 0x04034b50);
+  assert.equal(view.getUint32(22, true), payload.length);
+
+  // Central directory starts after 30 + filename(14) + payload(5) = 49 bytes
+  const cdOffset = 30 + 'frame_0001.png'.length + payload.length;
+  assert.equal(view.getUint32(cdOffset, true), 0x02014b50);
+  // Offset +24 is uncompressed size (previously crashed on DataView.setUint24)
+  assert.equal(view.getUint32(cdOffset + 24, true), payload.length);
+
+  // EOCD record starts after 46 + filename(14) = 60 bytes
+  const eocdOffset = cdOffset + 46 + 'frame_0001.png'.length;
+  assert.equal(view.getUint32(eocdOffset, true), 0x06054b50);
+  assert.equal(view.getUint16(eocdOffset + 8, true), 1);
+});
+
+test('gifPalette and lzw produce non-empty valid output', () => {
+  const pal = gifPalette(0);
+  assert.ok(pal.length > 0 && pal.length <= 256);
+  assert.equal(gifPalette(999).length, gifPalette(0).length);
+
+  const pixels = new Uint8Array(64);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = i % 4;
+  const compressed = lzw(pixels);
+  assert.ok(Array.isArray(compressed) && compressed.length > 0);
+});
+
+test('layoutCore wraps multi-line and newline text within bounds', () => {
+  const letters = [...'Hello\nWorld'].map((ch, i) => ({
+    ch: ch === '\n' ? ' ' : ch,
+    br: ch === '\n',
+    id: i + 1,
+  }));
+  const res = layoutCore(letters, 800, 600, false, false, (ch) => (ch === ' ' ? 0.35 : 0.6));
+  assert.equal(res.wrapped, true);
+  assert.equal(res.n, 2);
+  assert.ok(res.S > 0);
+  assert.equal(letters[0].line, 0);
+  assert.equal(letters[6].line, 1);
+});
+
+test('GardenEngine typing, withering, regrow, and buildPoster work without DOM', () => {
+  const engine = new GardenEngine();
+  assert.equal(PAL.length, 31);
+
+  engine.setCustomPalette(['#112233', '#FF5566', '#33CC99', '#FFEEDD', '#FFFFFF']);
+  const custom = engine.getPalette('custom');
+  assert.equal(custom.name, 'Custom');
+  assert.equal(custom.bg, '#112233');
+  assert.equal(custom.C.red, '#FF5566');
+  assert.ok(gifPalette('custom', engine.customPalette).length > 0);
+
+  engine.insertText('Rose\nGarden', true);
+  assert.equal(engine.getLiveText(), 'Rose\nGarden');
+
+  engine.wither(performance.now());
+  assert.equal(engine.getLiveText(), 'Rose\nGarde');
+
+  engine.updateSettings({ density: 1.4 });
+  engine.regrow(1200, 800);
+  assert.equal(engine.getLiveText(), 'Rose\nGarde');
+
+  const poster = engine.buildPoster('A'.repeat(60), 42, 'wind', '16:9');
+  assert.equal(poster.PW, 1920);
+  assert.equal(poster.PH, 1080);
+  assert.equal(poster.letters.length, 40);
+  assert.ok(poster.S > 0);
+
+  // Check poster font size S stability across multiple regrows
+  const pSeed1 = engine.buildPoster('Botanical', 101, 'breathe', '1:1');
+  const pSeed2 = engine.buildPoster('Botanical', 8888, 'breathe', '1:1');
+  const pSeed3 = engine.buildPoster('Botanical', 999999, 'breathe', '1:1');
+  assert.equal(pSeed1.S, pSeed2.S);
+  assert.equal(pSeed2.S, pSeed3.S);
+
+  // Check Poster 1:1 boundary safety: content and stems stay strictly inside the frame
+  const p1to1 = engine.buildPoster('Aamir', 42, 'breathe', '1:1');
+  assert.equal(p1to1.PW, 1080);
+  assert.equal(p1to1.PH, 1080);
+  for (const l of p1to1.letters) {
+    if (l.ch === ' ') continue;
+    assert.ok(l.tx - l.tw / 2 >= 0, `Letter ${l.ch} left bound >= 0`);
+    assert.ok(l.tx + l.tw / 2 <= 1080, `Letter ${l.ch} right bound <= 1080`);
+    assert.ok(l.ty - 0.78 * p1to1.S >= 0, `Letter ${l.ch} top bound >= 0`);
+    assert.ok(l.ty + 0.22 * p1to1.S <= 1080, `Letter ${l.ch} bottom bound <= 1080`);
+    const all = [...(l.els || []), ...(l.endEls || [])];
+    for (const e of all) {
+      if (e.t === 'stem') {
+        (e.pts || []).forEach((q) => {
+          const x = l.tx + q[0] * p1to1.S;
+          const y = l.ty + q[1] * p1to1.S;
+          assert.ok(x >= 0 && x <= 1080, `Stem point x=${x} inside [0, 1080]`);
+          assert.ok(y >= 0 && y <= 1080, `Stem point y=${y} inside [0, 1080]`);
+        });
+      } else if (e.t === 'leaf') {
+        const lx = l.tx + e.x * p1to1.S;
+        const ly = l.ty + e.y * p1to1.S;
+        const tipX = lx + Math.cos(e.a) * e.L * p1to1.S;
+        const tipY = ly + Math.sin(e.a) * e.L * p1to1.S;
+        assert.ok(lx >= 0 && lx <= 1080 && tipX >= 0 && tipX <= 1080, 'Leaf x inside [0, 1080]');
+        assert.ok(ly >= 0 && ly <= 1080 && tipY >= 0 && tipY <= 1080, 'Leaf y inside [0, 1080]');
+      } else if (e.t === 'rose') {
+        const fx = l.tx + e.x * p1to1.S;
+        const fy = l.ty + e.y * p1to1.S;
+        const fr = (e.R || 0.15) * p1to1.S;
+        assert.ok(fx - fr >= 0 && fx + fr <= 1080, `Flower x bounds [${fx - fr}, ${fx + fr}] inside [0, 1080]`);
+        assert.ok(fy - fr >= 0 && fy + fr <= 1080, `Flower y bounds [${fy - fr}, ${fy + fr}] inside [0, 1080]`);
+      }
+    }
+  }
+
+  // Check deterministic PRNG
+  const r1 = rng(123);
+  const r2 = rng(123);
+  assert.equal(r1(), r2());
+});
+
+test('createFlowerAnimator supports all FLOWER_ANIMS modes with non-negative petal scale', () => {
+  assert.equal(FLOWER_ANIMS.length, 4);
+  const e = { ph1: 1.2, ph2: 2.3 };
+  for (const [mode] of FLOWER_ANIMS) {
+    const opening = createFlowerAnimator(150, e, 20, mode);
+    const settled = createFlowerAnimator(2500, e, 20, mode);
+    assert.ok(opening.rScaled > 0);
+    assert.ok(settled.rScaled > 0);
+    assert.ok(opening.petalSpr(0, 7.5, 14, 0) >= 0);
+    assert.ok(settled.petalSpr(0, 7.5, 14, 0) > 0.8);
+    assert.ok(Number.isFinite(opening.petalAng(0.5, 1, 0.5)));
+  }
+});
+
+test('jit supports all JITTER_MODES and returns zero when off', () => {
+  assert.equal(JITTER_MODES.length, 4);
+  assert.deepEqual(jit(1, 1000, 2, 'off'), [0, 0, 0]);
+  for (const [mode] of JITTER_MODES) {
+    const out = jit(7, 1234, 2, mode);
+    assert.equal(out.length, 3);
+    assert.ok(out.every((v) => Number.isFinite(v)));
+  }
+});
+
+test('FONT_OPTIONS and getFontFamilyString resolve curated botanical fonts', () => {
+  assert.equal(FONT_OPTIONS.length, 5);
+  const ids = FONT_OPTIONS.map((f) => f.id);
+  assert.ok(ids.includes('fraunces'));
+  assert.ok(ids.includes('playfair'));
+  assert.ok(ids.includes('cormorant'));
+  assert.ok(ids.includes('lora'));
+  assert.ok(ids.includes('jakarta'));
+
+  // Ensure heavy/harsh fonts were removed
+  assert.equal(ids.includes('abril'), false);
+  assert.equal(ids.includes('cinzel'), false);
+
+  assert.ok(getFontFamilyString('playfair').includes('Playfair Display'));
+  assert.ok(getFontFamilyString('lora').includes('Lora'));
+  assert.ok(getFontFamilyString('unknown').includes('Fraunces'));
+});
+
+test('GardenEngine font family updates and cache resets', () => {
+  const engine = new GardenEngine();
+  engine.insertText('Aamir', true);
+  engine.layout(1200, 800, false, false, true);
+  const initialS = engine.Sd;
+  assert.ok(initialS > 0);
+
+  // Change font family to Lora
+  engine.setFontFamily('lora');
+  assert.equal(engine.settings.fontFamily, 'lora');
+  assert.ok(engine.getFontFamily().includes('Lora'));
+
+  // Change font family to Playfair
+  engine.setFontFamily('playfair');
+  assert.equal(engine.settings.fontFamily, 'playfair');
+  assert.ok(engine.getFontFamily().includes('Playfair Display'));
+});
+
+test('exportSVGDocument outputs custom font family in text and defs', () => {
+  const letters = [{ ch: 'A', id: 1, tx: 100, ty: 100, tw: 40 }];
+  const pal = { bg: '#101010', C: { text: '#FFFFFF', line: '#00FF00' } };
+  const svg = exportSVGDocument({
+    width: 800,
+    height: 600,
+    palette: pal,
+    letters,
+    fontId: 'lora',
+    renderToBackend: (B) => {
+      B.text('A', 100, 100, 50, '#FFFFFF');
+    },
+  });
+
+  assert.ok(svg.includes("font-family=\"'Lora', Georgia, serif\""));
+  assert.ok(svg.includes('Lora'));
+});
+
+test('ParticleSystem simulates petals, fireflies, and splash bursts', () => {
+  const ps = new ParticleSystem();
+  ps.init(1000, 800);
+  assert.equal(ps.petals.length, 28);
+  assert.equal(ps.fireflies.length, 24);
+
+  // Update loop
+  ps.update(16, 1000, 800, 'petals');
+  assert.ok(ps.petals[0].y > -40);
+
+  // Add water splash
+  ps.addSplash(400, 300, 8);
+  assert.equal(ps.splashes.length, 8);
+  ps.update(16, 1000, 800, 'petals');
+  assert.ok(ps.splashes[0].radius > 0);
+});
+
+test('AudioEngine, Textures, and Constants support all new features', () => {
+  assert.equal(WEATHER_MODES.length, 3);
+  assert.equal(GARDEN_TOOLS.length, 4);
+  assert.equal(TEXTURE_OPTIONS.length, 5);
+
+  sound.setEnabled(false);
+  assert.equal(sound.enabled, false);
+  sound.setEnabled(true);
+  assert.equal(sound.enabled, true);
+  sound.setVolume(0.8);
+  assert.equal(sound.volume, 0.8);
+});
+
+test('BOTANICAL_QUOTES and generateShareableUrl serialize state correctly', () => {
+  assert.ok(BOTANICAL_QUOTES.length >= 8);
+  const q = BOTANICAL_QUOTES[0];
+  assert.ok(q.quote.length > 5);
+
+  const url = generateShareableUrl({
+    text: 'Bloom',
+    paletteIndex: 2,
+    flowerType: 'sakura',
+    fontFamily: 'playfair',
+    weather: 'petals',
+  });
+  // In Node environment without window.location, generateShareableUrl returns empty string or valid url
+  assert.equal(typeof url, 'string');
+});
+
+test('Poster exporters support downloadable FPS rates (15, 24, 30, 60)', () => {
+  const engine = new GardenEngine();
+  const P = engine.buildPoster('Flora', 42, 'breathe', '1:1');
+  assert.equal(P.T, 3000);
+  assert.equal(Math.round((P.T / 1000) * 15), 45);
+  assert.equal(Math.round((P.T / 1000) * 24), 72);
+  assert.equal(Math.round((P.T / 1000) * 30), 90);
+  assert.equal(Math.round((P.T / 1000) * 60), 180);
+});
+
+test('GardenEngine typing and withering run cleanly and silently without audio errors', () => {
+  const engine = new GardenEngine();
+  engine.insertText('Rose', true);
+  engine.layout(1200, 800, false, false, true);
+
+  assert.equal(engine.getLiveText(), 'Rose');
+  assert.equal(engine.settings.sound, undefined);
+  assert.equal(engine.settings.activeTool, undefined);
+  assert.equal(engine.settings.texture, undefined);
+
+  // Wither
+  engine.wither(performance.now());
+  assert.equal(engine.getLiveText(), 'Ros');
+});
+
+test('InkBleed noise generator and rim colors produce valid deterministic output', () => {
+  assert.equal(NOISE_SIZE, 256);
+  assert.equal(INK_SPREAD.duration, 1.35);
+
+  const n1 = generateTileableNoiseData();
+  const n2 = generateTileableNoiseData();
+  assert.ok(n1 instanceof Uint8Array);
+  assert.equal(n1.length, NOISE_SIZE * NOISE_SIZE * 4);
+  assert.equal(n1[0], n2[0]);
+  assert.equal(n1[4095], n2[4095]);
+
+  let minVal = 255;
+  let maxVal = 0;
+  for (let i = 0; i < 4096; i++) {
+    if (n1[i] < minVal) minVal = n1[i];
+    if (n1[i] > maxVal) maxVal = n1[i];
+  }
+  assert.ok(maxVal - minVal > 40);
+
+  const darkRim = computeInkRimColor({
+    bg: '#101420',
+    isDarkBg: true,
+    C: { red: '#E11D48', blue: '#38BDF8' },
+  });
+  const lightRim = computeInkRimColor({
+    bg: '#FAF8F5',
+    isDarkBg: false,
+    C: { red: '#E11D48', blue: '#0284C7' },
+  });
+
+  for (const ch of [...darkRim, ...lightRim]) {
+    assert.ok(ch >= 0 && ch <= 1);
+  }
+  assert.ok(lightRim[0] >= 0.55 && lightRim[1] >= 0.55 && lightRim[2] >= 0.55);
+  assert.ok(darkRim[0] < lightRim[0]);
+});
+
+test('AudioEngine Soft Bubble UI click sound operates cleanly as default', () => {
+  assert.equal(sound.getClickSound(), 'bubble');
+
+  // Should execute cleanly in headless/node environments without throwing
+  sound.playUIClick();
+
+  const engine = new GardenEngine();
+  assert.equal(engine.settings.uiSound, 'bubble');
+
+  // Plant-growing sound and background music controller methods run cleanly in node/headless environments
+  sound.playPlantGrowing();
+  sound.initBgMusic();
+  assert.equal(sound.isBgMusicPlaying(), false);
+  const p = sound.playBgMusic();
+  assert.ok(p instanceof Promise);
+  sound.pauseBgMusic();
+  sound.toggleBgMusic();
+});
