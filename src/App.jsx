@@ -10,6 +10,7 @@ import TypeMode from './components/TypeMode';
 import BottomBar from './components/BottomBar';
 import PosterMode from './components/PosterMode';
 import InkBleedOverlay, { getEventOrigin } from './components/InkBleedOverlay';
+import LoadingScreen from './components/LoadingScreen';
 import './styles/style.css';
 
 const STORAGE_PALETTE_KEY = 'tg-custom-palette';
@@ -59,6 +60,7 @@ export default function App() {
   const [gardenVersion, setGardenVersion] = useState(0);
   const [settings, setSettings] = useState(() => ({ ...engine.settings }));
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [toast, setToast] = useState('');
   const toastTimeoutRef = useRef(null);
 
@@ -333,6 +335,12 @@ export default function App() {
             : undefined,
       }}
     >
+      <AnimatePresence>
+        {isLoading && (
+          <LoadingScreen onFinished={() => setIsLoading(false)} />
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>
         {toast && (
           <motion.div
