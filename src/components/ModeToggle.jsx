@@ -20,7 +20,6 @@ export default function ModeToggle({
         className={`music-toggle-btn ${isMusicPlaying ? 'playing' : ''}`}
         data-lg=""
         onClick={onToggleMusic}
-        title={isMusicPlaying ? 'Turn off ambient background music' : 'Play winter morning ambient music (Loop)'}
         aria-label={isMusicPlaying ? 'Turn off ambient music' : 'Turn on ambient music'}
       >
         <span className="music-toggle-icon">

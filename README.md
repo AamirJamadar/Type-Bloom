@@ -1,50 +1,32 @@
-# Typography Garden
+Typography Garden
 
-A generative botanical typography studio built with **React 18**, **pure CSS**, **HTML5 Canvas 2D**, and **Framer Motion**.
+A generative botanical typography studio built with React 18, vanilla CSS, HTML5 Canvas 2D, and Framer Motion. The application renders dynamic typography where stems, thorns, leaves and flowers grow around typed letters in real time.
 
----
+Key capabilities include:
+- Generative typography that reacts to typing, backspace, space, enter and double‑click actions.
+- A set of 31 predefined color palettes plus a live custom palette editor.
+- Over 20 flower variants with a mixed selection mode.
+- Interactive UI controls for toggling butterflies, adjusting stem density, regrowing or clearing the garden.
+- Poster mode with multiple aspect ratios and motion presets, supporting export to PNG, SVG, GIF and video formats.
+- A reusable interactive hover button component that links to the developer's GitHub profile.
 
-## Features
+The project uses the following stack:
+- React 18 for component architecture and state management.
+- Framer Motion for spring‑physics animations and UI transitions.
+- Vanilla CSS implementing glass‑morphism effects and responsive styling.
+- HTML5 Canvas 2D for procedural drawing of botanical elements.
+- Vite as the development server and build tool.
 
-- **Generative Botanical Typography**: As you type words in **Fraunces**, stems, thorns, leaves, tendrils, and flowers dynamically sprout, weave, and wrap around letter contours in real time.
-- **31 Handcrafted Color Palettes + Customizer**: Includes *Rose noir*, *Paper*, *Midnight*, *Citrus*, *Moss*, *Botanical*, *Espresso*, *Matcha*, *Cobalt*, *Terracotta*, *Plum*, *Ice*, *Emerald*, *Bordeaux*, *Sakura*, and a live 5-color custom palette builder with shuffle.
-- **21 Botanical Flower Varietals + Mixed**:
-  - Rose, Sakura, Poppy, Gerbera Daisy, Chrysanthemum, Lily, Alstroemeria, Marigold, Petunia, Pansy, Sunflower, Hydrangea, Geranium, Daisy, Daffodil, Tulip, Dandelion, Carnation, Clover Flower, Lotus, Cosmos, and Mixed.
-- **Interactive Gestures & Controls**:
-  - **Typing**: Instant organic growth with spring physics.
-  - **Backspace**: Natural withering decay animation.
-  - **Space / Enter**: Cuts stems and starts flourishes or new lines.
-  - **Click / Tap**: Spawns fluttering butterflies that perch on blooming flowers.
-  - **Double-click / Double-tap**: Plants blooming flowers directly on the canvas.
-  - **Settings & Collapsible Commands**: Toggle line boil, toggle butterflies, adjust stem density (`0.5×–1.6×`), regrow, or clear the garden.
-- **Poster Studio & Export Suite**:
-  - 4 Aspect Ratios: `1:1`, `4:5`, `9:16`, `16:9`
-  - 7 Motion Presets: `Breathe`, `Grow & wither`, `Typed`, `Gust`, `Reach`, `Scatter`, `Visitor`
-  - Play / Pause preview, Video Export (`MP4` / `WebM`), Animated GIF, PNG Frames (`.zip`), and single-frame `PNG` / `SVG` snapshots with export cancellation.
+To run the project locally:
+1. Install dependencies with `npm install`.
+2. Start the development server using `npm run dev`.
+3. Open http://localhost:5173 in a browser.
 
----
+Available npm scripts:
+- `npm run dev` – launch Vite development server.
+- `npm run build` – create a production build.
+- `npm test` – execute unit tests.
 
-## Tech Stack
+The repository includes a .gitignore, package.json, and all source files needed to push the project to GitHub. After committing the changes, simply add a remote and push the master branch.
 
-- **React 18** (Functional components, hooks, canvas lifecycle coordination)
-- **Framer Motion** (Spring-physics mode toggle & toast transitions)
-- **Vanilla CSS** (Glassmorphism, CSS variables, reduced-motion & responsive layouts)
-- **HTML5 Canvas 2D** (Procedural botanical geometry, Bezier splines, boil jitter)
-- **Vite** (Fast development server and optimized production bundling)
-
----
-
-## Running Locally
-
-```bash
-npm install
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173) in your browser.
-
-### Scripts
-
-- `npm run dev` — Start Vite development server
-- `npm run build` — Production build
-- `npm test` — Run unit tests (`node --test`)
+License: MIT.

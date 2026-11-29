@@ -37,6 +37,7 @@ export default function PosterMode({
   const seed = externalSeed !== undefined ? externalSeed : internalSeed;
   const setSeed = externalSetSeed || setInternalSeed;
   const [exportFps, setExportFps] = useState(30);
+  const [resolutionScale, setResolutionScale] = useState(1);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -309,8 +310,23 @@ export default function PosterMode({
   const handleExportPNG = () => {
     const cv = canvasRef.current;
     if (cv) {
-      engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}.png`);
-      setStatus('Saved PNG snapshot');
+      if (resolutionScale === 1) {
+        engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}.png`);
+      } else {
+        const offscreen = document.createElement('canvas');
+        offscreen.width = Math.round(cv.width * resolutionScale);
+        offscreen.height = Math.round(cv.height * resolutionScale);
+        const offCtx = offscreen.getContext('2d');
+        if (offCtx) {
+          offCtx.imageSmoothingEnabled = true;
+          offCtx.imageSmoothingQuality = 'high';
+          offCtx.drawImage(cv, 0, 0, offscreen.width, offscreen.height);
+          engine.savePNG(offscreen, `poster-${presetId}-${ratioId.replace(':', 'x')}@${resolutionScale}x.png`);
+        } else {
+          engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}.png`);
+        }
+      }
+      setStatus(`Saved PNG snapshot (${resolutionScale}x)`);
     }
   };
 
@@ -610,11 +626,48 @@ export default function PosterMode({
           )}
         </div>
 
-        {/* Export Actions & Downloadable FPS */}
+        {/* Export Actions & Downloadable Resolution / FPS */}
         <div className="sec exp">
           <div className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Export · {currentRatio.w} × {currentRatio.h}</span>
+            <span>Export · {currentRatio.w * resolutionScale} × {currentRatio.h * resolutionScale}</span>
             <span style={{ fontSize: '11px', opacity: 0.75, fontWeight: 500 }}>{exportFps} FPS</span>
+          </div>
+
+          {/* Resolution Selector (1x, 2x, 3x) */}
+          <div style={{ marginBottom: '8px' }}>
+            <div className="sub" style={{ marginBottom: '6px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Resolution
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              {[
+                { scale: 1, label: '1x', sub: `${currentRatio.w} × ${currentRatio.h}` },
+                { scale: 2, label: '2x', sub: `${currentRatio.w * 2} × ${currentRatio.h * 2}` },
+                { scale: 3, label: '3x', sub: `${currentRatio.w * 3} × ${currentRatio.h * 3}` },
+              ].map((r) => {
+                const selected = resolutionScale === r.scale;
+                return (
+                  <button
+                    key={r.scale}
+                    type="button"
+                    aria-pressed={selected}
+                    className={`preset ${selected ? 'selected' : ''}`}
+                    onClick={() => setResolutionScale(r.scale)}
+                    style={{
+                      padding: '7px 4px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      textAlign: 'center',
+                      borderRadius: '10px',
+                    }}
+                  >
+                    <span style={{ fontSize: '13px', fontWeight: 600 }}>{r.label}</span>
+                    <small style={{ fontSize: '10px' }}>{r.sub}</small>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div style={{ marginBottom: '8px' }}>
@@ -665,7 +718,7 @@ export default function PosterMode({
           </button>
           <div className="grid2">
             <button type="button" className="ghost" onClick={handleExportPNG} disabled={busy}>
-              PNG frame
+              PNG frame ({resolutionScale}x)
             </button>
             <button type="button" className="ghost" onClick={handleExportSVG} disabled={busy}>
               SVG frame
