@@ -1,4 +1,5 @@
-/* Refined Loading Screen & Platform Notice Styles */
+/* Minimalist Cinematic Loading Screen */
+@import url('https://fonts.googleapis.com/css2?family=Inconsolata:wght@600;700;800&display=swap');
 
 .loading-screen-backdrop {
   position: fixed;
@@ -7,323 +8,57 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 40%, #111520 0%, #07090F 65%, #020305 100%);
+  background: #000000;
   user-select: none;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #FFFFFF;
   overflow: hidden;
 }
 
-/* Atmospheric Glow */
-.loading-ambient-glow {
-  position: absolute;
-  width: 580px;
-  height: 580px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(6, 182, 212, 0.07) 40%, transparent 70%);
-  filter: blur(60px);
-  pointer-events: none;
-  animation: loadingGlowPulse 4.5s ease-in-out infinite alternate;
-}
-
-@keyframes loadingGlowPulse {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.6;
-  }
-  100% {
-    transform: scale(1.12);
-    opacity: 0.95;
-  }
-}
-
-/* Subtle corner grid crosshairs for high-end studio aesthetic */
-.loading-screen-backdrop::before {
-  content: '';
-  position: absolute;
-  inset: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  pointer-events: none;
-  border-radius: 12px;
-}
-
-/* Center Card */
-.loading-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  max-width: 420px;
-  width: 88%;
-  padding: 42px 34px 38px;
-  border-radius: 28px;
-  background: rgba(14, 18, 28, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
-
-/* Blooming Animated Flower Emblem */
-.loading-emblem-wrap {
-  position: relative;
-  width: 76px;
-  height: 76px;
-  margin-bottom: 24px;
+/* Centered TYPE BLOOM typography container */
+.loading-center-title {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.loading-emblem-pulse {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 1.5px dashed rgba(52, 211, 153, 0.35);
-  animation: emblemRotate 20s linear infinite;
-}
-
-@keyframes emblemRotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.loading-emblem-core {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(6, 182, 212, 0.18) 100%);
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 28px rgba(16, 185, 129, 0.3);
-  animation: emblemBreath 2.4s ease-in-out infinite alternate;
-}
-
-@keyframes emblemBreath {
-  0% {
-    transform: scale(0.96);
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.22);
-  }
-  100% {
-    transform: scale(1.04);
-    box-shadow: 0 0 34px rgba(16, 185, 129, 0.45);
-  }
-}
-
-.loading-title {
+  gap: 0.04em;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 34px;
+  font-size: clamp(48px, 8vw, 88px);
   font-weight: 700;
-  letter-spacing: -0.025em;
-  margin: 0 0 6px;
-  background: linear-gradient(135deg, #FFFFFF 15%, #E2E8F0 60%, #94A3B8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.loading-subtitle {
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-  margin-bottom: 26px;
-}
-
-/* Middle Percentage replacing the progress track */
-.loading-middle-percent {
-  font-family: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.12em;
   color: #FFFFFF;
-  margin: 6px 0 22px;
-  text-shadow: 0 0 28px rgba(16, 185, 129, 0.45), 0 2px 10px rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Refined "Not for Android or iOS" Notice Badge */
-.loading-platform-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.28);
-  color: #FCA5A5;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  box-shadow: 0 2px 12px rgba(239, 68, 68, 0.08);
-  transition: all 0.2s ease;
-}
-
-.loading-platform-badge svg {
-  flex-shrink: 0;
-  color: #F87171;
-}
-
-.loading-platform-sub {
-  font-size: 11.5px;
-  font-weight: 400;
-  color: rgba(255, 255, 255, 0.42);
-  margin-top: 8px;
-  letter-spacing: 0.01em;
-}
-
-/* Left Bottom Percentage with Consolas Font */
-.loading-bottom-left {
-  position: absolute;
-  bottom: 40px;
-  left: 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  user-select: none;
-  z-index: 10;
-}
-
-.loading-bottom-tag {
-  font-family: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(52, 211, 153, 0.75);
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
-.loading-bottom-tag::before {
-  content: '';
+/* Individual letter styling */
+.loading-letter {
   display: inline-block;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #10B981;
-  box-shadow: 0 0 8px #10B981;
+  will-change: transform, opacity, filter;
+  color: #FFFFFF;
 }
 
-.loading-bottom-percent {
-  font-family: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  font-size: 46px;
+.loading-letter-space {
+  display: inline-block;
+  width: clamp(16px, 2.5vw, 32px);
+}
+
+/* Percentage at Left Bottom Corner explicitly in Consolas font */
+.loading-bottom-left {
+  position: fixed;
+  bottom: 36px;
+  left: 40px;
+  font-family: Consolas, 'Consolas', Inconsolata, 'Lucida Console', Monaco, monospace !important;
+  font-size: clamp(28px, 4vw, 42px);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
   color: #FFFFFF;
-  text-shadow: 0 0 24px rgba(16, 185, 129, 0.25), 0 2px 8px rgba(0, 0, 0, 0.5);
-}
-
-/* Bottom Right Studio Metadata */
-.loading-bottom-right {
-  position: absolute;
-  bottom: 40px;
-  right: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
   user-select: none;
   z-index: 10;
-  font-family: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: rgba(255, 255, 255, 0.38);
-  text-align: right;
 }
 
-.loading-bottom-right span:first-child {
-  color: rgba(255, 255, 255, 0.65);
-  font-weight: 600;
-}
-
-/* Responsive adjust for small viewports */
 @media (max-width: 600px) {
   .loading-bottom-left {
     bottom: 24px;
     left: 24px;
+    font-size: 26px;
   }
-  .loading-bottom-percent {
-    font-size: 34px;
-  }
-  .loading-bottom-right {
-    display: none;
-  }
-}
-
-/* Mobile device warning view */
-.mobile-block-card {
-  max-width: 420px;
-  padding: 38px 28px 32px;
-}
-
-.mobile-block-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 18px;
-  color: #F87171;
-}
-
-.mobile-block-badge {
-  display: inline-block;
-  background: rgba(239, 68, 68, 0.18);
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #FECACA;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 12px;
-  border-radius: 999px;
-  margin-bottom: 14px;
-}
-
-.mobile-block-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #FFFFFF;
-  margin: 0 0 10px;
-}
-
-.mobile-block-desc {
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.72);
-  margin: 0 0 22px;
-}
-
-.mobile-continue-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 10px 20px;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.mobile-continue-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.3);
 }

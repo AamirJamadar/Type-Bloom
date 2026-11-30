@@ -1,25 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import '../styles/loadingScreen.css';
+
+const LETTERS = [
+  { ch: 'T', x: -240, y: -160, rotate: -45, scale: 0.3 },
+  { ch: 'Y', x: -140, y: -260, rotate: -30, scale: 0.2 },
+  { ch: 'P', x: -60,  y: 200,  rotate: 35,  scale: 0.4 },
+  { ch: 'E', x: -180, y: 140,  rotate: 45,  scale: 0.3 },
+  { ch: ' ', isSpace: true },
+  { ch: 'B', x: 80,   y: -220, rotate: -40, scale: 0.2 },
+  { ch: 'L', x: 160,  y: 190,  rotate: 30,  scale: 0.4 },
+  { ch: 'O', x: 260,  y: -140, rotate: 60,  scale: 0.3 },
+  { ch: 'O', x: 220,  y: 160,  rotate: -55, scale: 0.3 },
+  { ch: 'M', x: 300,  y: -80,  rotate: 45,  scale: 0.4 },
+];
 
 export default function LoadingScreen({ onFinished }) {
   const [progress, setProgress] = useState(0);
-  const [isMobileDevice, setIsMobileDevice] = useState(false);
-  const [bypassedMobile, setBypassedMobile] = useState(false);
+  const [isScattering, setIsScattering] = useState(false);
 
   useEffect(() => {
-    // Check if current device is Android or iOS
-    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || navigator.vendor || window.opera || '') : '';
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    setIsMobileDevice(isMobile);
-
-    // If mobile, let user view the explicit mobile warning
-    if (isMobile && !bypassedMobile) {
-      return;
-    }
-
-    // Progress animation for desktop
-    const duration = 1800; // 1.8s smooth progression
+    const duration = 1800; // 1.8s countup
     const startTime = performance.now();
 
     const interval = setInterval(() => {
@@ -29,125 +30,87 @@ export default function LoadingScreen({ onFinished }) {
 
       if (pct >= 100) {
         clearInterval(interval);
+        // Trigger scatter animation
+        setIsScattering(true);
+
+        // Transition page after scatter plays out
         setTimeout(() => {
           if (onFinished) onFinished();
-        }, 320);
+        }, 700);
       }
     }, 25);
 
     return () => clearInterval(interval);
-  }, [bypassedMobile, onFinished]);
+  }, [onFinished]);
 
   return (
     <motion.div
       className="loading-screen-backdrop"
       initial={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className="loading-ambient-glow" aria-hidden="true" />
+      {/* Centered TYPE BLOOM letters with entrance & scatter animations */}
+      <div className="loading-center-title" aria-label="TYPE BLOOM">
+        {LETTERS.map((item, index) => {
+          if (item.isSpace) {
+            return <span key={`space-${index}`} className="loading-letter-space" />;
+          }
 
-      {isMobileDevice && !bypassedMobile ? (
-        <motion.div
-          className="loading-card mobile-block-card"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-        >
-          <div className="mobile-block-icon" aria-hidden="true">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-              <line x1="12" y1="18" x2="12.01" y2="18" />
-              <line x1="2" y1="2" x2="22" y2="22" stroke="#EF4444" strokeWidth="2.5" />
-            </svg>
-          </div>
+          return (
+            <motion.span
+              key={`letter-${index}`}
+              className="loading-letter"
+              initial={{ opacity: 0, y: 24, filter: 'blur(8px)' }}
+              animate={
+                isScattering
+                  ? {
+                      x: item.x,
+                      y: item.y,
+                      rotate: item.rotate,
+                      scale: item.scale,
+                      opacity: 0,
+                      filter: 'blur(14px)',
+                      transition: {
+                        duration: 0.65,
+                        ease: [0.16, 1, 0.3, 1],
+                        delay: index * 0.015,
+                      },
+                    }
+                  : {
+                      x: 0,
+                      y: 0,
+                      rotate: 0,
+                      scale: 1,
+                      opacity: 1,
+                      filter: 'blur(0px)',
+                      transition: {
+                        duration: 0.45,
+                        ease: 'easeOut',
+                        delay: index * 0.04,
+                      },
+                    }
+              }
+            >
+              {item.ch}
+            </motion.span>
+          );
+        })}
+      </div>
 
-          <div className="mobile-block-badge">
-            Not for Android or iOS
-          </div>
-
-          <h2 className="mobile-block-title">
-            Desktop Experience Required
-          </h2>
-
-          <p className="mobile-block-desc">
-            Type Bloom is designed exclusively for desktop browsers with physical keyboards and high-precision canvas rendering. It is not supported on Android or iOS.
-          </p>
-
-          <button
-            type="button"
-            className="mobile-continue-btn"
-            onClick={() => setBypassedMobile(true)}
-          >
-            Continue on Mobile Anyway ↗
-          </button>
-        </motion.div>
-      ) : (
-        <>
-          <motion.div
-            className="loading-card"
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.4, ease: 'easeOut' }}
-          >
-            {/* Animated Botanical Emblem */}
-            <div className="loading-emblem-wrap">
-              <div className="loading-emblem-pulse" />
-              <div className="loading-emblem-core">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#34D399" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22v-8" />
-                  <path d="M12 14c-4 0-7-3-7-7 4 0 7 3 7 7z" />
-                  <path d="M12 14c4 0 7-3 7-7-4 0-7 3-7 7z" />
-                  <circle cx="12" cy="7" r="2" fill="#10B981" />
-                </svg>
-              </div>
-            </div>
-
-            <h1 className="loading-title">Type Bloom</h1>
-            <div className="loading-subtitle">Botanical Typography Studio</div>
-
-            {/* Percentage in Middle replacing the progress track */}
-            <div className="loading-middle-percent">
-              {progress}%
-            </div>
-
-            {/* Notice Badge */}
-            <div className="loading-platform-badge">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-              <span>Not for Android or iOS</span>
-            </div>
-            <div className="loading-platform-sub">
-              Desktop keyboard & display required
-            </div>
-          </motion.div>
-
-          {/* Left Bottom Corner Status in Consolas Font */}
-          <motion.div
-            className="loading-bottom-left"
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35, delay: 0.1 }}
-          >
-            <div className="loading-bottom-tag">LOADING SYSTEM</div>
-          </motion.div>
-
-          {/* Bottom Right Studio Metadata */}
-          <motion.div
-            className="loading-bottom-right"
-            aria-hidden="true"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35, delay: 0.1 }}
-          >
-            <span>TYPE BLOOM // V1.0</span>
-            <span>PHYSICAL KEYBOARD REQUIRED</span>
-          </motion.div>
-        </>
-      )}
+      {/* Percentage at the Left Bottom Corner in Consolas Font */}
+      <motion.div
+        className="loading-bottom-left"
+        style={{
+          fontFamily: "Consolas, 'Consolas', Inconsolata, 'Lucida Console', Monaco, monospace",
+          fontVariantNumeric: 'tabular-nums',
+        }}
+        initial={{ opacity: 0, y: 10 }}
+        animate={isScattering ? { opacity: 0, y: -6 } : { opacity: 1, y: 0 }}
+        transition={{ duration: isScattering ? 0.3 : 0.4 }}
+      >
+        {progress}%
+      </motion.div>
     </motion.div>
   );
 }
