@@ -25,6 +25,9 @@ export function InteractiveHoverButton({
       onClick={handleClick}
       {...props}
     >
+      {/* Half loop glowing border animation */}
+      <span className="ihb-border-loop" aria-hidden="true" />
+
       {/* Background expanding white circle ripple */}
       <span className="ihb-bg-circle" aria-hidden="true" />
 
