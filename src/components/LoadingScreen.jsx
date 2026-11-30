@@ -106,12 +106,9 @@ export default function LoadingScreen({ onFinished }) {
             <h1 className="loading-title">Type Bloom</h1>
             <div className="loading-subtitle">Botanical Typography Studio</div>
 
-            {/* Hairline Progress Track */}
-            <div className="loading-progress-track">
-              <div
-                className="loading-progress-fill"
-                style={{ width: `${progress}%` }}
-              />
+            {/* Percentage in Middle replacing the progress track */}
+            <div className="loading-middle-percent">
+              {progress}%
             </div>
 
             {/* Notice Badge */}
@@ -128,7 +125,7 @@ export default function LoadingScreen({ onFinished }) {
             </div>
           </motion.div>
 
-          {/* Left Bottom Percentage with Consolas Font */}
+          {/* Left Bottom Corner Status in Consolas Font */}
           <motion.div
             className="loading-bottom-left"
             initial={{ opacity: 0, x: -10 }}
@@ -136,7 +133,6 @@ export default function LoadingScreen({ onFinished }) {
             transition={{ duration: 0.35, delay: 0.1 }}
           >
             <div className="loading-bottom-tag">LOADING SYSTEM</div>
-            <div className="loading-bottom-percent">{progress}%</div>
           </motion.div>
 
           {/* Bottom Right Studio Metadata */}
