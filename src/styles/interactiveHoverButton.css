@@ -1,5 +1,20 @@
 /* Interactive Hover Button inspired by Magic UI - Adapted for Type Bloom */
 
+@property --border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes rotateBorderAngle {
+  0% {
+    --border-angle: 0deg;
+  }
+  100% {
+    --border-angle: 360deg;
+  }
+}
+
 .interactive-hover-btn {
   position: relative;
   display: inline-flex;
@@ -10,6 +25,7 @@
   padding: 0 16px;
   box-sizing: border-box;
   border-radius: 999px;
+  border: 1px solid transparent !important;
   text-decoration: none;
   cursor: pointer;
   overflow: hidden;
@@ -20,18 +36,16 @@
   letter-spacing: 0.05em;
   color: var(--lg-ink);
   text-shadow: var(--lg-text-shadow);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   transition: min-width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
               transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.4s ease,
-              box-shadow 0.4s ease,
-              background-color 0.4s ease;
+              box-shadow 0.4s ease;
 }
 
 .interactive-hover-btn:hover {
   min-width: 154px;
   transform: translateY(-1px);
-  border-color: var(--lg-active-border);
-  box-shadow: var(--lg-active-shadow);
+  box-shadow: 0 6px 24px -2px rgba(124, 58, 237, 0.35), 0 0 16px rgba(5, 150, 105, 0.25);
 }
 
 .interactive-hover-btn:active {
@@ -39,53 +53,31 @@
   transition: transform 0.15s ease;
 }
 
-/* Full Loop Animated Dark Rainbow Glowing Border along the curve */
+/* Full Loop Animated Dark Rainbow Border hugging the exact pill curve */
 .ihb-border-loop {
   position: absolute;
-  inset: -1px;
+  inset: 0;
   border-radius: 999px;
   padding: 1.5px;
   pointer-events: none;
-  overflow: hidden;
   z-index: 5;
+  background: conic-gradient(
+    from var(--border-angle, 0deg) at 50% 50%,
+    #7C3AED 0%,    /* Deep Violet */
+    #2563EB 14%,   /* Sapphire Blue */
+    #0D9488 28%,   /* Deep Teal */
+    #059669 42%,   /* Emerald */
+    #D97706 57%,   /* Dark Amber/Gold */
+    #DC2626 71%,   /* Rich Crimson */
+    #9333EA 85%,   /* Royal Purple */
+    #7C3AED 100%   /* Deep Violet */
+  );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  filter: drop-shadow(0 0 4px rgba(124, 58, 237, 0.45));
-}
-
-.ihb-border-loop::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 260px;
-  height: 260px;
-  margin-top: -130px;
-  margin-left: -130px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    #7C3AED 0%,    /* Deep Violet */
-    #3B82F6 16.6%, /* Sapphire Blue */
-    #059669 33.3%, /* Emerald */
-    #D97706 50%,   /* Dark Amber/Gold */
-    #DC2626 66.6%, /* Deep Ruby/Crimson */
-    #9333EA 83.3%, /* Royal Purple */
-    #7C3AED 100%   /* Deep Violet */
-  );
-  animation: ihbRainbowFullLoop 3.6s linear infinite;
-  transform-origin: center center;
-}
-
-@keyframes ihbRainbowFullLoop {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
+  animation: rotateBorderAngle 3.8s linear infinite;
+  filter: drop-shadow(0 0 5px rgba(124, 58, 237, 0.5));
 }
 
 /* Background expanding white circle ripple */
