@@ -20,10 +20,11 @@
   letter-spacing: 0.05em;
   color: var(--lg-ink);
   text-shadow: var(--lg-text-shadow);
-  transition: min-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 0.2s ease,
-              box-shadow 0.2s ease;
+  transition: min-width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.4s ease,
+              box-shadow 0.4s ease,
+              background-color 0.4s ease;
 }
 
 .interactive-hover-btn:hover {
@@ -35,6 +36,7 @@
 
 .interactive-hover-btn:active {
   transform: scale(0.97);
+  transition: transform 0.15s ease;
 }
 
 /* Background expanding white circle ripple */
@@ -46,9 +48,10 @@
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
-  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1),
-              background 0.3s ease,
-              box-shadow 0.3s ease;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.5s ease,
+              opacity 0.5s ease,
+              box-shadow 0.5s ease;
   z-index: 1;
   pointer-events: none;
 }
@@ -75,22 +78,22 @@
   justify-content: center;
   z-index: 4;
   pointer-events: none;
-  transition: left 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-              width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              height 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              border-radius 0.25s ease,
-              background-color 0.2s ease,
-              box-shadow 0.2s ease;
+  transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+              border-radius 0.4s ease,
+              background-color 0.4s ease,
+              box-shadow 0.4s ease;
 }
 
 .ihb-dot-arrow-wrapper .ihb-arrow-svg {
   width: 13px;
   height: 13px;
   opacity: 0;
-  transform: scale(0.3) translateX(-4px);
+  transform: scale(0.5) translateX(-3px);
   color: var(--lg-ink);
-  transition: opacity 0.2s ease,
-              transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .interactive-hover-btn:hover .ihb-dot-arrow-wrapper {
@@ -105,7 +108,7 @@
 .interactive-hover-btn:hover .ihb-dot-arrow-wrapper .ihb-arrow-svg {
   opacity: 1;
   transform: scale(1) translateX(0);
-  animation: ihbArrowGlide 1.2s ease-in-out infinite 0.35s;
+  animation: ihbArrowGlide 2.2s ease-in-out infinite 0.5s;
 }
 
 @keyframes ihbArrowGlide {
@@ -113,7 +116,7 @@
     transform: translateX(0);
   }
   50% {
-    transform: translateX(3px);
+    transform: translateX(2.5px);
   }
 }
 
@@ -123,12 +126,12 @@
   align-items: center;
   z-index: 2;
   margin-left: 17px;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-              opacity 0.22s ease;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.35s ease;
 }
 
 .interactive-hover-btn:hover .ihb-content-default {
-  transform: translateX(32px);
+  transform: translateX(18px);
   opacity: 0;
   pointer-events: none;
 }
@@ -138,13 +141,13 @@
   position: absolute;
   left: 16px;
   top: 50%;
-  transform: translateY(-50%) translateX(-20px);
+  transform: translateY(-50%) translateX(-10px);
   display: flex;
   align-items: center;
   z-index: 3;
   opacity: 0;
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
-              opacity 0.24s ease;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.45s ease;
   white-space: nowrap;
   pointer-events: none;
   color: var(--lg-ink);
