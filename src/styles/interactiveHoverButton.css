@@ -39,7 +39,7 @@
   transition: transform 0.15s ease;
 }
 
-/* Half Loop Animated Glowing Border */
+/* Full Loop Animated Dark Rainbow Glowing Border along the curve */
 .ihb-border-loop {
   position: absolute;
   inset: -1px;
@@ -52,29 +52,34 @@
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
+  filter: drop-shadow(0 0 4px rgba(124, 58, 237, 0.45));
 }
 
 .ihb-border-loop::before {
   content: '';
   position: absolute;
-  top: -100%;
-  left: -100%;
-  width: 300%;
-  height: 300%;
+  top: 50%;
+  left: 50%;
+  width: 260px;
+  height: 260px;
+  margin-top: -130px;
+  margin-left: -130px;
+  border-radius: 50%;
   background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    transparent 180deg,
-    rgba(16, 185, 129, 0) 180deg,
-    rgba(16, 185, 129, 0.45) 230deg,
-    rgba(52, 211, 153, 0.95) 300deg,
-    #FFFFFF 360deg
+    from 0deg at 50% 50%,
+    #7C3AED 0%,    /* Deep Violet */
+    #3B82F6 16.6%, /* Sapphire Blue */
+    #059669 33.3%, /* Emerald */
+    #D97706 50%,   /* Dark Amber/Gold */
+    #DC2626 66.6%, /* Deep Ruby/Crimson */
+    #9333EA 83.3%, /* Royal Purple */
+    #7C3AED 100%   /* Deep Violet */
   );
-  animation: ihbHalfLoopBorder 3.2s linear infinite;
+  animation: ihbRainbowFullLoop 3.6s linear infinite;
   transform-origin: center center;
 }
 
-@keyframes ihbHalfLoopBorder {
+@keyframes ihbRainbowFullLoop {
   0% {
     transform: rotate(0deg);
   }
