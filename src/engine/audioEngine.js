@@ -133,15 +133,41 @@ class AudioEngine {
       } catch {}
     }
 
-    if (this.ctx && !this.regrowBuffer && typeof fetch !== 'undefined') {
-      fetch('/audio/regrow.mp3')
-        .then((res) => res.arrayBuffer())
-        .then((buf) => this.ctx.decodeAudioData(buf))
+    if (typeof fetch !== 'undefined' && !this.regrowRawBuffer && !this._regrowFetching) {
+      this._regrowFetching = fetch('/audio/regrow.mp3')
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => {
+          if (buf) this.regrowRawBuffer = buf;
+          if (buf && this.ctx && !this.regrowBuffer) {
+            return this.ctx.decodeAudioData(buf.slice(0)).then((decoded) => {
+              this.regrowBuffer = decoded;
+            });
+          }
+          return null;
+        })
+        .catch(() => {})
+        .finally(() => {
+          this._regrowFetching = null;
+        });
+    } else if (this.ctx && this.regrowRawBuffer && !this.regrowBuffer) {
+      this.ctx
+        .decodeAudioData(this.regrowRawBuffer.slice(0))
         .then((decoded) => {
           this.regrowBuffer = decoded;
         })
         .catch(() => {});
     }
+  }
+
+  /** Preload audio assets cleanly without autoplaying */
+  preloadAll() {
+    if (typeof window === 'undefined') return Promise.resolve();
+    this.initRegrowAudio();
+    this.initBgMusic();
+    return Promise.race([
+      Promise.all([this._regrowFetching || Promise.resolve()]),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]).catch(() => {});
   }
 
   /** Soft, tuned plant-growing sound on regrow (softer, quieter, 1.45s length) */

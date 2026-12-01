@@ -46,7 +46,8 @@ Whether composing poetry, crafting posters, or playing with procedural nature si
   - Scaled exports in **PNG**, vector **SVG**, animated **GIF**, and **WebM** video formats.
 - 🦋 **Living Atmosphere**: Drifting petals, floating fireflies with radial glows, soft procedural wind sway, and fluttering butterflies that wander through your garden.
 - 🎶 **Generative Soundscape**: Built-in Web Audio API engine featuring soothing bubble typing sounds, blossom chimes, and ambient tranquility.
-- ⏳ **Cinematic Loading Experience**: Minimalist pure black splash screen with animated letter scatter physics and a bottom-left `Consolas` progress counter.
+- ⏳ **Cinematic Loading Experience**: Pure black splash screen with `'Syne'` display typography filled by a rising liquid wave, a bottom-left `5×7` **Dot Matrix** progress counter, letter scatter physics, and background preloading of fonts, audio, and engine caches.
+- ✉️ **Direct Suggestions & Improvements**: Bottom-left glassmorphic feedback modal sending structured improvement reports straight to Gmail via FormSubmit, with temporary `sessionStorage` persistence across Settings, Poster, and active workspace state.
 - 🐞 **Interactive Dark Rainbow Action Button**: Custom expanding pill component with a full-loop dark rainbow gradient hugging its exact curves.
 
 ---
@@ -70,11 +71,11 @@ Whether composing poetry, crafting posters, or playing with procedural nature si
 ## 🛠️ Tech Stack
 
 - **Framework**: [React 18](https://react.dev/)
+- **GPU Rendering**: [PixiJS v8](https://pixijs.com/) (WebGL accelerated pipeline with Canvas 2D automatic fallback)
 - **Build Tool**: [Vite 6](https://vitejs.dev/)
 - **Animation**: [Framer Motion](https://www.framer.com/motion/) & CSS `@property` keyframe interpolation
-- **Generative Rendering**: HTML5 Canvas 2D procedural growth algorithms
-- **Audio Synthesis**: Web Audio API (zero external audio file latency)
-- **Styling**: Glassmorphism UI with vanilla modern CSS variables
+- **Audio Synthesis**: Web Audio API procedural chimes + preloaded ambient tracks
+- **Styling**: Glassmorphism UI with custom emerald scrollers & modern CSS variables
 - **Deployment**: [Vercel](https://vercel.com/)
 
 ---
@@ -135,28 +136,40 @@ node -v
 ```
 type-bloom/
 ├── public/                  # Static assets & preview images
-│   ├── audio/              # Soundscape audio effects
+│   ├── audio/              # Ambient soundscape & regrow audio
 │   └── preview.png         # High-resolution showcase preview
 ├── src/
 │   ├── components/         # React UI & Studio components
-│   │   ├── BotanicalControls.jsx
-│   │   ├── CommandsModal.jsx
+│   │   ├── BottomBar.jsx
+│   │   ├── CustomPaletteEditor.jsx
+│   │   ├── FlowerIcons.jsx
+│   │   ├── InkBleedOverlay.jsx
 │   │   ├── InteractiveHoverButton.jsx
 │   │   ├── LoadingScreen.jsx
 │   │   ├── ModeToggle.jsx
-│   │   ├── PaletteBar.jsx
 │   │   ├── PosterMode.jsx
-│   │   └── SettingsModal.jsx
-│   ├── engine/             # Generative Canvas 2D engine
-│   │   ├── AudioEngine.js
-│   │   ├── GardenEngine.js
-│   │   ├── ParticleSystem.js
-│   │   ├── flowerAnimator.js
-│   │   └── layoutCore.js
-│   ├── styles/             # Modular CSS & glassmorphic styling
+│   │   ├── SuggestionsWidget.jsx
+│   │   └── TypeMode.jsx
+│   ├── engine/             # PixiJS / Canvas 2D botanical engine & helpers
+│   │   ├── audioEngine.js
+│   │   ├── butterflies.js
+│   │   ├── constants.js
+│   │   ├── exporters.js
+│   │   ├── feedback.js
+│   │   ├── flowers.js
+│   │   ├── gardenEngine.js
+│   │   ├── inkBleed.js
+│   │   ├── layout.js
+│   │   ├── particles.js
+│   │   ├── pixiRenderer.js
+│   │   ├── preloader.js
+│   │   ├── session.js
+│   │   ├── share.js
+│   │   ├── textures.js
+│   │   └── utils.js
+│   ├── styles/             # Glassmorphic CSS, loaders & button animations
 │   │   ├── interactiveHoverButton.css
 │   │   ├── loadingScreen.css
-│   │   ├── posterMode.css
 │   │   └── style.css
 │   ├── App.jsx             # Main application orchestrator
 │   └── main.jsx            # Entry point
@@ -165,6 +178,24 @@ type-bloom/
 ├── package.json
 └── vite.config.js
 ```
+
+---
+
+## 🤝 Contributors & Contributions
+
+Contributions, flower ideas, and UI improvements are always welcome! You can also submit suggestions directly inside the live app via the bottom-left **SUGGESTIONS** button.
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/AamirJamadar">
+        <img src="https://github.com/AamirJamadar.png?size=90" width="90px;" alt="Aamir Jamadar" style="border-radius: 50%;" /><br />
+        <sub><b>Aamir Jamadar</b></sub>
+      </a><br />
+      <sub>Creator · Lead Developer & Botanical Designer</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

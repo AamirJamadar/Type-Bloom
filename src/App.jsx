@@ -1,66 +1,57 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GardenEngine } from './engine/gardenEngine';
 import { sound } from './engine/audioEngine';
 import { DEFAULT_CUSTOM_PALETTE, FONT_OPTIONS } from './engine/constants';
 import { parseGardenHash } from './engine/share';
+import {
+  loadSessionCustomPalette,
+  saveSessionCustomPalette,
+  loadSessionSettings,
+  saveSessionSettings,
+  loadSessionGardenState,
+  saveSessionGardenState,
+} from './engine/session';
 import { isLight } from './engine/utils';
 import ModeToggle from './components/ModeToggle';
 import TypeMode from './components/TypeMode';
 import BottomBar from './components/BottomBar';
-import PosterMode from './components/PosterMode';
 import InkBleedOverlay, { getEventOrigin } from './components/InkBleedOverlay';
 import LoadingScreen from './components/LoadingScreen';
+import SuggestionsWidget from './components/SuggestionsWidget';
 import './styles/style.css';
 
-const STORAGE_PALETTE_KEY = 'tg-custom-palette';
-const STORAGE_SETTINGS_KEY = 'tg-garden-settings';
-
-function loadSavedCustomPalette() {
-  try {
-    const raw = localStorage.getItem(STORAGE_PALETTE_KEY);
-    if (!raw) return [...DEFAULT_CUSTOM_PALETTE];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length === 5 && parsed.every((c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c))) {
-      return parsed;
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return [...DEFAULT_CUSTOM_PALETTE];
-}
-
-function loadSavedSettings() {
-  try {
-    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed;
-  } catch {
-    // Ignore storage errors
-  }
-  return {};
-}
+const PosterMode = lazy(() => import('./components/PosterMode'));
 
 export default function App() {
+  const initialGarden = useMemo(() => loadSessionGardenState(), []);
   const engine = useMemo(() => {
     const instance = new GardenEngine();
-    instance.setCustomPalette(loadSavedCustomPalette());
-    instance.updateSettings(loadSavedSettings());
+    instance.setCustomPalette(loadSessionCustomPalette());
+    instance.updateSettings(loadSessionSettings());
     return instance;
   }, []);
   const typeCanvasRef = useRef(null);
   const typeInkRef = useRef(null);
-  const [mode, setMode] = useState('type');
-  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [mode, setMode] = useState(() => initialGarden?.mode || 'type');
+  const [paletteIndex, setPaletteIndex] = useState(() =>
+    initialGarden?.paletteIndex !== undefined ? initialGarden.paletteIndex : 0
+  );
   const [customPalette, setCustomPalette] = useState(() => [...engine.customPalette]);
-  const [flowerType, setFlowerType] = useState('poppy');
-  const [text, setText] = useState('Aamir');
-  const [gardenSeed, setGardenSeed] = useState(() => Math.floor(Math.random() * 999999) + 1);
+  const [flowerType, setFlowerType] = useState(() => initialGarden?.flowerType || 'poppy');
+  const [text, setText] = useState(() =>
+    initialGarden?.text !== undefined ? initialGarden.text : 'Aamir'
+  );
+  const [gardenSeed, setGardenSeed] = useState(
+    () => initialGarden?.gardenSeed || Math.floor(Math.random() * 999999) + 1
+  );
   const [gardenVersion, setGardenVersion] = useState(0);
   const [settings, setSettings] = useState(() => ({ ...engine.settings }));
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [gardenReady, setGardenReady] = useState(false);
+  const [posterMounted, setPosterMounted] = useState(() => (initialGarden?.mode || 'type') === 'poster');
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimeoutRef = useRef(null);
 
@@ -108,11 +99,7 @@ export default function App() {
     }
     setCustomPalette(nextColors);
     engine.setCustomPalette(nextColors);
-    try {
-      localStorage.setItem(STORAGE_PALETTE_KEY, JSON.stringify(nextColors));
-    } catch {
-      // Ignore storage errors
-    }
+    saveSessionCustomPalette(nextColors);
     if (selectCustom) setPaletteIndex('custom');
   }, [engine, mode, triggerTypeInkBleed]);
 
@@ -160,9 +147,10 @@ export default function App() {
       showToast('Opened shared bouquet!');
     } else if (engine.letters.length === 0) {
       const now = performance.now();
-      const initialWord = 'Aamir';
+      const initialWord = initialGarden?.text !== undefined ? initialGarden.text : 'Aamir';
       for (const ch of initialWord) {
-        engine.addLetter(ch, now);
+        if (ch === '\n') engine.addNewLine(now);
+        else engine.addLetter(ch, now);
       }
       engine.layout(W, H, false, false, true);
     }
@@ -177,7 +165,7 @@ export default function App() {
         })
         .catch(() => {});
     }
-  }, [engine, showToast]);
+  }, [engine, showToast, initialGarden]);
 
   // Update Favicon on palette changes
   useEffect(() => {
@@ -249,11 +237,7 @@ export default function App() {
   const handleUpdateSettings = useCallback((patch) => {
     engine.updateSettings(patch);
     setSettings({ ...engine.settings });
-    try {
-      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(engine.settings));
-    } catch {
-      // Ignore storage errors
-    }
+    saveSessionSettings(engine.settings);
     if (patch.fontFamily && document.fonts) {
       const opt = FONT_OPTIONS.find((f) => f.id === patch.fontFamily);
       if (opt) {
@@ -294,8 +278,20 @@ export default function App() {
     showToast('Garden cleared');
   }, [engine, showToast]);
 
+  // Temporarily persist active workspace state until the site/tab is closed
+  useEffect(() => {
+    saveSessionGardenState({
+      mode,
+      paletteIndex,
+      flowerType,
+      text,
+      gardenSeed,
+    });
+  }, [mode, paletteIndex, flowerType, text, gardenSeed]);
+
   const handleModeChange = (newMode) => {
     typeInkRef.current?.cancel();
+    if (newMode === 'poster') setPosterMounted(true);
     setMode(newMode);
     if (newMode === 'poster') {
       const live = engine.getLiveText();
@@ -337,7 +333,15 @@ export default function App() {
     >
       <AnimatePresence>
         {isLoading && (
-          <LoadingScreen onFinished={() => setIsLoading(false)} />
+          <LoadingScreen
+            engine={engine}
+            text={text}
+            onReady={() => setGardenReady(true)}
+            onFinished={() => {
+              setGardenReady(true);
+              setIsLoading(false);
+            }}
+          />
         )}
       </AnimatePresence>
 
@@ -371,12 +375,12 @@ export default function App() {
         onCopy={handleCopy}
         onNotify={showToast}
         canvasRef={typeCanvasRef}
-        active={mode === 'type'}
+        active={mode === 'type' && gardenReady}
       />
 
       <InkBleedOverlay ref={typeInkRef} className="ink-bleed-overlay" />
 
-      {mode === 'type' && (
+      {mode === 'type' && gardenReady && (
         <BottomBar
           paletteIndex={paletteIndex}
           setPaletteIndex={handleSelectPalette}
@@ -396,25 +400,42 @@ export default function App() {
         />
       )}
 
-      <PosterMode
-        engine={engine}
-        paletteIndex={paletteIndex}
-        setPaletteIndex={setPaletteIndex}
-        customPalette={customPalette}
-        onUpdateCustomPalette={handleUpdateCustomPalette}
-        flowerType={flowerType}
-        setFlowerType={setFlowerType}
-        text={text}
-        setText={setText}
-        settings={settings}
-        onUpdateSettings={handleUpdateSettings}
-        active={mode === 'poster'}
-        onSwitchMode={handleModeChange}
-        seed={gardenSeed}
-        setSeed={setGardenSeed}
-        gardenVersion={gardenVersion}
-        onRegrow={() => handleRegrow(true)}
-      />
+      {gardenReady && (posterMounted || mode === 'poster') && (
+        <Suspense fallback={null}>
+          <PosterMode
+            engine={engine}
+            paletteIndex={paletteIndex}
+            setPaletteIndex={setPaletteIndex}
+            customPalette={customPalette}
+            onUpdateCustomPalette={handleUpdateCustomPalette}
+            flowerType={flowerType}
+            setFlowerType={setFlowerType}
+            text={text}
+            setText={setText}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            active={mode === 'poster'}
+            onSwitchMode={handleModeChange}
+            seed={gardenSeed}
+            setSeed={setGardenSeed}
+            gardenVersion={gardenVersion}
+            onRegrow={() => handleRegrow(true)}
+            onOpenSuggestions={() => setSuggestionsOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      {gardenReady && (
+        <SuggestionsWidget
+          open={suggestionsOpen}
+          setOpen={setSuggestionsOpen}
+          mode={mode}
+          flowerType={flowerType}
+          paletteName={currentPalette?.name}
+          fontFamily={settings?.fontFamily}
+          onNotify={showToast}
+        />
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   getFontFamilyString,
   WEATHER_MODES,
   GARDEN_TOOLS,
+  FEEDBACK_EMAIL,
 } from '../src/engine/constants.js';
 import { shadeColor, isLight, rng, jit } from '../src/engine/utils.js';
 import { layoutCore } from '../src/engine/layout.js';
@@ -27,6 +28,24 @@ import {
   generateTileableNoiseData,
   computeInkRimColor,
 } from '../src/engine/inkBleed.js';
+import {
+  loadSessionCustomPalette,
+  saveSessionCustomPalette,
+  loadSessionSettings,
+  saveSessionSettings,
+  loadSessionPosterState,
+  saveSessionPosterState,
+  loadSessionGardenState,
+  saveSessionGardenState,
+  loadSessionSuggestionDraft,
+  saveSessionSuggestionDraft,
+} from '../src/engine/session.js';
+import { preloadImportantComponents } from '../src/engine/preloader.js';
+import {
+  FORMSUBMIT_AJAX_ENDPOINT,
+  buildSuggestionEmailData,
+  submitSuggestionEmail,
+} from '../src/engine/feedback.js';
 
 test('shadeColor and isLight handle hex colors accurately', () => {
   assert.equal(shadeColor('#FFFFFF', 0.5), '#808080');
@@ -375,4 +394,118 @@ test('AudioEngine Soft Bubble UI click sound operates cleanly as default', () =>
   assert.ok(p instanceof Promise);
   sound.pauseBgMusic();
   sound.toggleBgMusic();
+});
+
+test('Temporary sessionStorage persistence saves and restores Settings, Poster, Garden, and Suggestions', () => {
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+
+  assert.equal(loadSessionGardenState(mockStorage), null);
+  assert.deepEqual(loadSessionPosterState(mockStorage), {
+    ratioId: '1:1',
+    presetId: 'breathe',
+    exportFps: 30,
+    resolutionScale: 1,
+    paused: false,
+  });
+
+  saveSessionSettings({ fontFamily: 'lora', density: 1.4, butterflies: false }, mockStorage);
+  assert.deepEqual(loadSessionSettings(mockStorage), {
+    fontFamily: 'lora',
+    density: 1.4,
+    butterflies: false,
+  });
+
+  saveSessionPosterState({ ratioId: '16:9', presetId: 'wind', exportFps: 60, resolutionScale: 3, paused: true }, mockStorage);
+  assert.deepEqual(loadSessionPosterState(mockStorage), {
+    ratioId: '16:9',
+    presetId: 'wind',
+    exportFps: 60,
+    resolutionScale: 3,
+    paused: true,
+  });
+
+  saveSessionGardenState({ mode: 'poster', paletteIndex: 11, flowerType: 'sakura', text: 'Bloom', gardenSeed: 777 }, mockStorage);
+  assert.deepEqual(loadSessionGardenState(mockStorage), {
+    mode: 'poster',
+    paletteIndex: 11,
+    flowerType: 'sakura',
+    text: 'Bloom',
+    gardenSeed: 777,
+  });
+
+  const pal = ['#111111', '#222222', '#333333', '#444444', '#555555'];
+  saveSessionCustomPalette(pal, mockStorage);
+  assert.deepEqual(loadSessionCustomPalette(mockStorage), pal);
+
+  saveSessionSuggestionDraft({ topic: 'New Flower', name: 'Tester', email: 'tester@mail.com', message: 'Add Lavender!' }, mockStorage);
+  assert.deepEqual(loadSessionSuggestionDraft(mockStorage), {
+    topic: 'New Flower',
+    name: 'Tester',
+    email: 'tester@mail.com',
+    message: 'Add Lavender!',
+  });
+});
+
+test('Preloader and GardenEngine warmup run cleanly and reach 100% progress', async () => {
+  const engine = new GardenEngine();
+  engine.warmup('Type Bloom');
+  assert.ok(Object.keys(engine.paletteCache).length >= PAL.length);
+
+  const steps = [];
+  await preloadImportantComponents({
+    engine,
+    text: 'Type Bloom',
+    onProgress: (p) => steps.push(p),
+  });
+
+  assert.ok(steps.length >= 2);
+  assert.equal(steps[steps.length - 1], 100);
+  assert.equal(FEEDBACK_EMAIL, 'aamirjamadar2007@gmail.com');
+});
+
+test('Feedback email helper builds detailed FormSubmit box payload and delivers to Gmail', async () => {
+  assert.equal(FORMSUBMIT_AJAX_ENDPOINT, 'https://formsubmit.co/ajax/aamirjamadar2007@gmail.com');
+
+  const built = buildSuggestionEmailData({
+    topic: 'New Flower',
+    name: 'Alex',
+    email: 'alex@mail.com',
+    message: 'Add Bluebell iris!',
+    mode: 'type',
+    flowerType: 'sakura',
+    paletteName: 'Paper',
+    fontFamily: 'fraunces',
+    viewport: '1440 × 900',
+    submittedAt: '2026-12-01 14:55',
+  });
+
+  assert.equal(built.payload._template, 'box');
+  assert.equal(built.payload._replyto, 'alex@mail.com');
+  assert.equal(built.payload.Category, 'New Flower');
+  assert.equal(built.payload.Name, 'Alex');
+  assert.equal(built.payload['Suggestion / Improvement'], 'Add Bluebell iris!');
+  assert.equal(built.payload.Palette, 'Paper');
+
+  let calledUrl = null;
+  let calledMethod = null;
+  const mockFetch = async (url, opts) => {
+    calledUrl = url;
+    calledMethod = opts.method;
+    return {
+      ok: true,
+      json: async () => ({ success: 'true', message: 'Form submitted successfully' }),
+    };
+  };
+
+  const res = await submitSuggestionEmail(
+    { topic: 'New Flower', name: 'Alex', email: 'alex@mail.com', message: 'Add Bluebell iris!' },
+    mockFetch
+  );
+  assert.equal(calledUrl, 'https://formsubmit.co/ajax/aamirjamadar2007@gmail.com');
+  assert.equal(calledMethod, 'POST');
+  assert.equal(res.ok, true);
 });

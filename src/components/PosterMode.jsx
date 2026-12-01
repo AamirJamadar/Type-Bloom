@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   PRESETS,
   RATIOS,
@@ -11,6 +11,11 @@ import {
 import CustomPaletteEditor from './CustomPaletteEditor';
 import InkBleedOverlay, { getEventOrigin } from './InkBleedOverlay';
 import { isLight } from '../engine/utils';
+import { loadSessionPosterState, saveSessionPosterState } from '../engine/session';
+import {
+  createPixiGardenRenderer,
+  destroyPixiRendererOnCanvas,
+} from '../engine/pixiRenderer';
 
 export default function PosterMode({
   engine,
@@ -30,27 +35,119 @@ export default function PosterMode({
   setSeed: externalSetSeed,
   gardenVersion,
   onRegrow,
+  onOpenSuggestions,
 }) {
-  const [ratioId, setRatioId] = useState('1:1');
-  const [presetId, setPresetId] = useState('breathe');
+  const initialPoster = useRef(loadSessionPosterState()).current;
+  const [ratioId, setRatioId] = useState(initialPoster.ratioId);
+  const [presetId, setPresetId] = useState(initialPoster.presetId);
   const [internalSeed, setInternalSeed] = useState(42);
   const seed = externalSeed !== undefined ? externalSeed : internalSeed;
   const setSeed = externalSetSeed || setInternalSeed;
-  const [exportFps, setExportFps] = useState(30);
-  const [resolutionScale, setResolutionScale] = useState(1);
+  const [exportFps, setExportFps] = useState(initialPoster.exportFps);
+  const [resolutionScale, setResolutionScale] = useState(initialPoster.resolutionScale);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(initialPoster.paused);
   const [copied, setCopied] = useState(false);
   const [fontVersion, setFontVersion] = useState(0);
+
+  // Temporarily persist Poster Studio controls in sessionStorage until site close
+  useEffect(() => {
+    saveSessionPosterState({
+      ratioId,
+      presetId,
+      exportFps,
+      resolutionScale,
+      paused,
+    });
+  }, [ratioId, presetId, exportFps, resolutionScale, paused]);
 
   const canvasRef = useRef(null);
   const posterInkRef = useRef(null);
   const posterDataRef = useRef(null);
   const rafRef = useRef(null);
   const ctxRef = useRef(null);
+  const pixiRef = useRef(null);
+  const pixiStateRef = useRef('pending');
   const elapsedRef = useRef(0);
   const abortControllerRef = useRef(null);
+  const drawArgsRef = useRef({ paletteIndex, flowerType });
+
+  useEffect(() => {
+    drawArgsRef.current = { paletteIndex, flowerType };
+  }, [paletteIndex, flowerType]);
+
+  const drawPosterFrame = useCallback(
+    (t = elapsedRef.current, pData = posterDataRef.current, pal = paletteIndex, flw = flowerType) => {
+      const cv = canvasRef.current;
+      if (!cv || !pData) return;
+      if (pixiRef.current && pixiStateRef.current === 'ready') {
+        pixiRef.current.paintPosterMode(engine, t, pData, pal, flw);
+      } else if (pixiStateRef.current === 'fallback') {
+        if (cv.width !== pData.PW || cv.height !== pData.PH) {
+          cv.width = pData.PW;
+          cv.height = pData.PH;
+          ctxRef.current = null;
+        }
+        if (!ctxRef.current) ctxRef.current = cv.getContext('2d');
+        if (ctxRef.current) {
+          engine.posterDraw(ctxRef.current, t, pData, pal, flw);
+        }
+      }
+    },
+    [engine, paletteIndex, flowerType]
+  );
+
+  // Initialize GPU PixiJS renderer for Poster Studio canvas
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return undefined;
+
+    const controller = new AbortController();
+    let mountedInstance = null;
+    pixiStateRef.current = 'pending';
+
+    const initW = posterDataRef.current?.PW || currentRatio.w;
+    const initH = posterDataRef.current?.PH || currentRatio.h;
+
+    createPixiGardenRenderer(cv, { width: initW, height: initH, dpr: 1 }, controller.signal).then(
+      (instance) => {
+        if (controller.signal.aborted) {
+          if (instance) destroyPixiRendererOnCanvas(cv, instance);
+          return;
+        }
+        if (instance) {
+          mountedInstance = instance;
+          pixiRef.current = instance;
+          pixiStateRef.current = 'ready';
+          if (posterDataRef.current) {
+            const { paletteIndex: pal, flowerType: flw } = drawArgsRef.current;
+            instance.paintPosterMode(engine, elapsedRef.current, posterDataRef.current, pal, flw);
+          }
+        } else {
+          pixiStateRef.current = 'fallback';
+          if (posterDataRef.current) {
+            cv.width = posterDataRef.current.PW;
+            cv.height = posterDataRef.current.PH;
+            ctxRef.current = cv.getContext('2d');
+            const { paletteIndex: pal, flowerType: flw } = drawArgsRef.current;
+            if (ctxRef.current) {
+              engine.posterDraw(ctxRef.current, elapsedRef.current, posterDataRef.current, pal, flw);
+            }
+          }
+        }
+      }
+    );
+
+    return () => {
+      controller.abort();
+      pixiRef.current = null;
+      if (mountedInstance) {
+        destroyPixiRendererOnCanvas(cv, mountedInstance);
+        mountedInstance = null;
+      }
+    };
+  }, [engine]);
 
   // Re-measure and rebuild when Google Font finishes loading
   useEffect(() => {
@@ -176,40 +273,29 @@ export default function PosterMode({
   const handleSelectFlowerAnim = (animId) => {
     onUpdateSettings({ flowerAnim: animId });
     elapsedRef.current = 0;
-    if (canvasRef.current && posterDataRef.current) {
-      if (!ctxRef.current) ctxRef.current = canvasRef.current.getContext('2d');
-      engine.posterDraw(ctxRef.current, 0, posterDataRef.current, paletteIndex, flowerType);
-    }
+    drawPosterFrame(0);
   };
 
   const handleSelectJitter = (modeId) => {
     onUpdateSettings({ jitterMode: modeId });
-    if (paused && canvasRef.current && posterDataRef.current) {
-      if (!ctxRef.current) ctxRef.current = canvasRef.current.getContext('2d');
-      engine.posterDraw(ctxRef.current, elapsedRef.current, posterDataRef.current, paletteIndex, flowerType);
+    if (paused) {
+      drawPosterFrame(elapsedRef.current);
     }
   };
 
   useEffect(() => {
+    if (!active) return;
     const pData = engine.buildPoster(text, seed, presetId, ratioId);
     posterDataRef.current = pData;
-
-    const cv = canvasRef.current;
-    if (cv) {
-      cv.width = pData.PW;
-      cv.height = pData.PH;
-      ctxRef.current = cv.getContext('2d');
-      engine.posterDraw(ctxRef.current, elapsedRef.current, pData, paletteIndex, flowerType);
-    }
-  }, [engine, text, seed, gardenVersion, active, presetId, ratioId, paletteIndex, customPalette, flowerType, settings?.fontFamily, fontVersion]);
+    drawPosterFrame(elapsedRef.current, pData, paletteIndex, flowerType);
+  }, [engine, text, seed, gardenVersion, active, presetId, ratioId, paletteIndex, customPalette, flowerType, settings?.fontFamily, fontVersion, drawPosterFrame]);
 
   // Immediate redraw on setting/palette updates when paused
   useEffect(() => {
-    if (paused && canvasRef.current && posterDataRef.current) {
-      if (!ctxRef.current) ctxRef.current = canvasRef.current.getContext('2d');
-      engine.posterDraw(ctxRef.current, elapsedRef.current, posterDataRef.current, paletteIndex, flowerType);
+    if (paused && active) {
+      drawPosterFrame(elapsedRef.current);
     }
-  }, [paused, settings?.flowerAnim, settings?.jitterMode, paletteIndex, flowerType]);
+  }, [paused, active, settings?.flowerAnim, settings?.jitterMode, paletteIndex, flowerType, drawPosterFrame]);
 
   // Animation Loop for Poster Preview (supports Play/Pause & pauses on hidden tab)
   useEffect(() => {
@@ -224,12 +310,7 @@ export default function PosterMode({
       lastTs = ts;
       if (!paused && !busy && !document.hidden) {
         elapsedRef.current += dt;
-        const cv = canvasRef.current;
-        const pData = posterDataRef.current;
-        if (cv && pData) {
-          if (!ctxRef.current) ctxRef.current = cv.getContext('2d');
-          engine.posterDraw(ctxRef.current, elapsedRef.current, pData, paletteIndex, flowerType);
-        }
+        drawPosterFrame(elapsedRef.current);
       }
       rafRef.current = requestAnimationFrame(loop);
     };
@@ -348,7 +429,7 @@ export default function PosterMode({
 
   return (
     <div data-tg="poster" style={{ display: active ? 'grid' : 'none' }}>
-      <div data-tg="panel" data-lg="">
+      <div data-tg="panel" data-lg="" className="tg-ui-scroll">
         <div className="sec" style={{ gap: '4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
             <div className="ttl">Poster</div>
@@ -733,6 +814,32 @@ export default function PosterMode({
             {status}
           </div>
         </div>
+
+        {onOpenSuggestions && (
+          <div className="poster-suggestions-footer">
+            <button
+              type="button"
+              className="ghost poster-suggestions-btn"
+              onClick={onOpenSuggestions}
+              title="Send suggestions or improvements via email"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
+              <span>Suggestions & Improvements</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div data-tg="stage">

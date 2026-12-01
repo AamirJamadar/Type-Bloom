@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  createPixiGardenRenderer,
+  destroyPixiRendererOnCanvas,
+} from '../engine/pixiRenderer';
 
 const SENT = String.fromCharCode(0x200b);
 
@@ -59,19 +63,82 @@ export default function TypeMode({
 
   const dimsRef = useRef({ width: window.innerWidth, height: window.innerHeight, dpr: 1 });
   const ctxRef = useRef(null);
+  const pixiRef = useRef(null);
+  const pixiStateRef = useRef('pending'); // 'pending' | 'ready' | 'fallback'
+  const activePropsRef = useRef({ paletteIndex, flowerType, active });
+
+  useEffect(() => {
+    activePropsRef.current = { paletteIndex, flowerType, active };
+  }, [paletteIndex, flowerType, active]);
+
+  // Initialize GPU-accelerated PixiJS renderer on the TypeMode canvas
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return undefined;
+
+    const controller = new AbortController();
+    let mountedInstance = null;
+    pixiStateRef.current = 'pending';
+
+    const parent = cv.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
+    const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
+    dimsRef.current = { width, height, dpr };
+
+    createPixiGardenRenderer(cv, { width, height, dpr }, controller.signal).then((instance) => {
+      if (controller.signal.aborted) {
+        if (instance) destroyPixiRendererOnCanvas(cv, instance);
+        return;
+      }
+      if (instance) {
+        mountedInstance = instance;
+        pixiRef.current = instance;
+        pixiStateRef.current = 'ready';
+        const { width: w, height: h, dpr: r } = dimsRef.current;
+        instance.resize(w, h, r);
+        const cur = activePropsRef.current;
+        if (cur.active) {
+          instance.paintTypeMode(engine, w, h, r, cur.paletteIndex, cur.flowerType, true);
+        }
+      } else {
+        pixiStateRef.current = 'fallback';
+        const { width: w, height: h, dpr: r } = dimsRef.current;
+        cv.width = Math.round(w * r);
+        cv.height = Math.round(h * r);
+        ctxRef.current = cv.getContext('2d');
+      }
+    });
+
+    return () => {
+      controller.abort();
+      pixiRef.current = null;
+      if (mountedInstance) {
+        destroyPixiRendererOnCanvas(cv, mountedInstance);
+        mountedInstance = null;
+      }
+    };
+  }, [engine, canvasRef]);
 
   useEffect(() => {
     const handleResize = () => {
       const cv = canvasRef.current;
       if (!cv) return;
-      const rect = cv.getBoundingClientRect();
+      const parent = cv.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
       const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
       dimsRef.current = { width, height, dpr };
-      cv.width = Math.round(width * dpr);
-      cv.height = Math.round(height * dpr);
-      ctxRef.current = cv.getContext('2d');
+
+      if (pixiRef.current) {
+        pixiRef.current.resize(width, height, dpr);
+      } else if (pixiStateRef.current === 'fallback') {
+        cv.width = Math.round(width * dpr);
+        cv.height = Math.round(height * dpr);
+        ctxRef.current = cv.getContext('2d');
+      }
       engine.layout(width, height, false, false, !engine.Sd || engine.Sd < 10);
     };
 
@@ -87,7 +154,7 @@ export default function TypeMode({
     }
   }, [active]);
 
-  // Animation Loop (pauses work while browser tab is hidden)
+  // Animation Loop (PixiJS WebGL primary, Canvas 2D automatic fallback; pauses while tab hidden)
   useEffect(() => {
     if (!active) return;
 
@@ -97,11 +164,15 @@ export default function TypeMode({
       if (!document.hidden) {
         try {
           const cv = canvasRef.current;
-          if (cv) {
+          const { width, height, dpr } = dimsRef.current;
+          if (pixiRef.current && pixiStateRef.current === 'ready') {
+            pixiRef.current.paintTypeMode(engine, width, height, dpr, paletteIndex, flowerType, true);
+          } else if (cv && pixiStateRef.current === 'fallback') {
             if (!ctxRef.current) ctxRef.current = cv.getContext('2d');
             const ctx = ctxRef.current;
-            const { width, height, dpr } = dimsRef.current;
-            engine.paintTypeMode(ctx, width, height, dpr, paletteIndex, flowerType, true);
+            if (ctx) {
+              engine.paintTypeMode(ctx, width, height, dpr, paletteIndex, flowerType, true);
+            }
           }
         } catch (err) {
           console.error('TypeMode paint error:', err);

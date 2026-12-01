@@ -166,3 +166,5 @@ export const RATIOS = [
   { id: '9:16', label: '9:16', sub: 'Stories · Reels · TikTok', w: 1080, h: 1920 },
   { id: '16:9', label: '16:9', sub: 'X · YouTube · landscape', w: 1920, h: 1080 },
 ];
+
+export const FEEDBACK_EMAIL = 'aamirjamadar2007@gmail.com';

@@ -159,6 +159,25 @@ export class GardenEngine {
     return measureCharWidth(this.measureCtx, this.cache, ch, this.getFontFamily());
   }
 
+  /** Pre-warm palette shades and common glyph width caches to eliminate first-frame hitches */
+  warmup(extraText = '') {
+    for (let i = 0; i < PAL.length; i++) {
+      this.getPalette(i);
+    }
+    this.getPalette('custom');
+
+    if (this.measureCtx) {
+      const chars =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?-' +
+        (extraText || '');
+      for (const ch of chars) {
+        if (ch !== '\n' && ch !== '\r') {
+          this.mw(ch);
+        }
+      }
+    }
+  }
+
   layoutCore(A, W, H, prevWrapped, tall, scale) {
     return layoutCore(
       A,
