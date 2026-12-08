@@ -92,7 +92,7 @@ class AudioEngine {
     return this.uiSound;
   }
 
-  /** Soft procedural bubble pop feedback for buttons, chips, swatches, and switches (Linear / Raycast inspired) */
+  /** Two-stage filtered noise impulse click replicating an acoustic ~2 kHz snap + ~3.1 kHz tap */
   playUIClick() {
     if (!this.enabled || this.uiSound === 'off') return;
 
@@ -104,22 +104,42 @@ class AudioEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Soft Bubble: buoyant, gentle rising sine pop with quick exponential decay
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    const startFreq = 460 + Math.random() * 40;
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(startFreq * 1.85, now + 0.02);
+    if (!this.clickNoiseBuf && ctx.createBuffer) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * 0.14));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.clickNoiseBuf = buf;
+    }
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.0015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+    const triggerBand = (startAt, freq, q, peakGain, attackSec, decaySec) => {
+      if (!this.clickNoiseBuf || !ctx.createBufferSource || !ctx.createBiquadFilter) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.clickNoiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(freq, startAt);
+      bp.Q.setValueAtTime(q, startAt);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, startAt);
+      g.gain.linearRampToValueAtTime(peakGain, startAt + attackSec);
+      g.gain.exponentialRampToValueAtTime(0.0001, startAt + decaySec);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(startAt);
+      src.stop(startAt + decaySec + 0.004);
+    };
 
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.035);
+    // Stage 1 (0–24 ms): dry tactile micro-snap around 1980 Hz + crisp air overtone
+    triggerBand(now, 1980, 4.5, 0.15, 0.002, 0.022);
+    triggerBand(now, 3890, 6.0, 0.05, 0.001, 0.014);
+
+    // Stage 2 (34–165 ms): tightly damped resonant foley body at 3094 Hz (natural band, zero beep)
+    const tapAt = now + 0.034;
+    const tapFreq = 3094 + (Math.random() - 0.5) * 20;
+    triggerBand(tapAt, tapFreq, 18, 0.22, 0.006, 0.095);
+    triggerBand(tapAt, 1540, 6.5, 0.06, 0.004, 0.045);
   }
 
   /** Initialize soft regrow plant-growing sound */
