@@ -1131,7 +1131,7 @@ export class GardenEngine {
     // Dedicated boundary-aware botanical generator for Poster mode
     this.genPosterBotanicals(L, S, PW, PH, randFn, pr, seed);
 
-    return { letters: L, S, T: pr.T, preset: pr.id, PW, PH };
+    return { letters: L, S, T: pr.T, preset: pr.id, PW, PH, seed };
   }
 
   genPosterBotanicals(L, S, PW, PH, randFn, pr, seed) {
@@ -1306,7 +1306,12 @@ export class GardenEngine {
     return { tt, st, skip: false, B };
   }
 
-  posterDraw(g, t, P, paletteIndex, flowerType) {
+  stepPosterAtmosphere(dt, P) {
+    if (!this.particles || !P || this.settings.weather === 'off') return;
+    this.particles.update(dt, P.PW, P.PH, this.settings.weather);
+  }
+
+  posterDraw(g, t, P, paletteIndex, flowerType, customParticles = null, simTimeSec = null) {
     if (!P) return;
     const PW = P.PW;
     const PH = P.PH;
@@ -1352,6 +1357,11 @@ export class GardenEngine {
         const h = 0.8 * S;
         B.rect(x - w / 2, y - h / 2, w, h, st.C.text);
       }
+    }
+
+    const particles = customParticles || this.particles;
+    if (particles && this.settings.weather !== 'off') {
+      particles.draw(g, PW, PH, this.settings.weather, pc, simTimeSec);
     }
 
     g.restore();
@@ -1403,6 +1413,9 @@ export class GardenEngine {
         if (!skip) {
           st.boil = false;
           this.render(B, tt, st, flowerType);
+          if (this.particles && this.settings.weather !== 'off') {
+            this.particles.drawVector(B, this.settings.weather, pc);
+          }
         }
       },
     });

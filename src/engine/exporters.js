@@ -105,13 +105,16 @@ export function exportSVGDocument({
 }
 
 /** Generate a 256-color interpolated palette for GIF quantization. */
-export function gifPalette(paletteIndex, customPalette = null) {
+export function gifPalette(paletteIndex, customPalette = null, weather = 'petals') {
   const p = paletteIndex === 'custom' && Array.isArray(customPalette) && customPalette.length === 5
     ? ['Custom', ...customPalette]
     : (PAL[paletteIndex] || PAL[0]);
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const base = [];
-  for (const c of [p[1], p[2], p[3], p[4], p[5]].map(hex)) {
+  const sourceHex = weather === 'fireflies'
+    ? [p[1], p[2], p[3], p[4], p[5], '#FFF5AA', '#FFDC50']
+    : [p[1], p[2], p[3], p[4], p[5]];
+  for (const c of sourceHex.map(hex)) {
     if (!base.some((b) => b[0] === c[0] && b[1] === c[1] && b[2] === c[2])) base.push(c);
   }
   const pal = base.slice();
@@ -270,7 +273,7 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
   const dg = dst.getContext('2d', { willReadFrequently: true });
   dg.imageSmoothingQuality = 'high';
 
-  const pal = gifPalette(paletteIndex, engine.customPalette);
+  const pal = gifPalette(paletteIndex, engine.customPalette, engine.settings?.weather);
   const cache = new Map();
   const n = pal.length;
   const near = (r, g, b) => {
@@ -303,10 +306,15 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
     0x03, 0x01, 0, 0, 0,
   ])];
 
+  const weather = engine.settings?.weather || 'petals';
+  const ps = weather !== 'off' && engine.particles ? engine.particles.cloneState() : null;
+  const stepMs = 1000 / FPS;
+  const stepScale = stepMs / 16.6667;
   const idx = new Uint8Array(GW * GH);
   for (let f = 0; f < N; f++) {
     checkAborted(signal);
-    engine.posterDraw(sg, (f * 1000) / FPS, P, paletteIndex, flowerType);
+    if (f > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
+    engine.posterDraw(sg, (f * 1000) / FPS, P, paletteIndex, flowerType, ps, f / FPS);
     dg.drawImage(src, 0, 0, GW, GH);
     const d = dg.getImageData(0, 0, GW, GH).data;
     let lk = -1;
@@ -355,11 +363,16 @@ export async function exportPngFramesZip(engine, P, paletteIndex, flowerType, on
   c.height = P.PH;
   const g = c.getContext('2d');
   const N = Math.round((P.T / 1000) * FPS);
+  const weather = engine.settings?.weather || 'petals';
+  const ps = weather !== 'off' && engine.particles ? engine.particles.cloneState() : null;
+  const stepMs = 1000 / FPS;
+  const stepScale = stepMs / 16.6667;
   const files = [];
 
   for (let i = 0; i < N; i++) {
     checkAborted(signal);
-    engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType);
+    if (i > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
+    engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType, ps, i / FPS);
     const b = await new Promise((r) => c.toBlob(r, 'image/png'));
     files.push({
       name: `frame_${String(i + 1).padStart(4, '0')}.png`,
@@ -396,7 +409,11 @@ export async function exportVideoLoop(engine, P, paletteIndex, flowerType, onPro
   rec.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
   const done = new Promise((r) => { rec.onstop = r; });
 
-  engine.posterDraw(g, 0, P, paletteIndex, flowerType);
+  const weather = engine.settings?.weather || 'petals';
+  const ps = weather !== 'off' && engine.particles ? engine.particles.cloneState() : null;
+  const stepMs = 1000 / FPS;
+  const stepScale = stepMs / 16.6667;
+  engine.posterDraw(g, 0, P, paletteIndex, flowerType, ps, 0);
   rec.start();
   const N = Math.round((P.T / 1000) * FPS);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -405,7 +422,8 @@ export async function exportVideoLoop(engine, P, paletteIndex, flowerType, onPro
   try {
     for (let i = 0; i < N; i++) {
       checkAborted(signal);
-      engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType);
+      if (i > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
+      engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType, ps, i / FPS);
       if (track && track.requestFrame) track.requestFrame();
       if (i % 15 === 0 && onProgress) onProgress(`Recording ${Math.round((i / N) * 100)}% (${i + 1}/${N})`);
       const target = t0 + ((i + 1) * 1000) / FPS;

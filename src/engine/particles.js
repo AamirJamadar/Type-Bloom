@@ -20,6 +20,48 @@ function getFireflySprite() {
   return cv;
 }
 
+function drawPetal2D(g, p, petalColor, highlightColor) {
+  const sx = Math.sin(p.tilt);
+  g.save();
+  g.translate(p.x, p.y);
+  g.rotate(p.angle);
+  g.scale(Math.max(0.12, Math.abs(sx)), 1);
+
+  g.globalAlpha = p.opacity;
+  g.fillStyle = sx > 0 ? petalColor : highlightColor;
+
+  // Draw delicate tear-shaped flower petal
+  g.beginPath();
+  g.moveTo(0, -p.size * 1.1);
+  g.bezierCurveTo(p.size * p.aspect, -p.size * 0.6, p.size * p.aspect * 1.2, p.size * 0.4, 0, p.size);
+  g.bezierCurveTo(-p.size * p.aspect * 1.2, p.size * 0.4, -p.size * p.aspect, -p.size * 0.6, 0, -p.size * 1.1);
+  g.fill();
+
+  g.restore();
+}
+
+function drawFirefly2D(g, f, pulse, sprite) {
+  if (pulse <= 0.05) return;
+
+  const glowR = f.glowRadius * pulse;
+  if (sprite) {
+    g.globalAlpha = pulse;
+    g.drawImage(sprite, f.x - glowR, f.y - glowR, glowR * 2, glowR * 2);
+  } else {
+    g.fillStyle = `rgba(255, 235, 120, ${0.45 * pulse})`;
+    g.beginPath();
+    g.arc(f.x, f.y, glowR, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Tiny white hot core
+  g.globalAlpha = 0.9 * pulse;
+  g.fillStyle = '#FFFFFF';
+  g.beginPath();
+  g.arc(f.x, f.y, f.baseRadius * 0.6, 0, Math.PI * 2);
+  g.fill();
+}
+
 // Atmospheric Particle Systems for Type Garden
 // Falling flower petals, glowing fireflies, and watering can splashes
 
@@ -96,23 +138,34 @@ export class ParticleSystem {
     }
   }
 
-  update(dt, W, H, weather = 'petals') {
+  cloneState() {
+    const copy = new ParticleSystem();
+    copy.maxPetals = this.maxPetals;
+    copy.maxFireflies = this.maxFireflies;
+    copy.wind = this.wind;
+    copy.windTarget = this.windTarget;
+    copy.petals = this.petals.map((p) => ({ ...p }));
+    copy.fireflies = this.fireflies.map((f) => ({ ...f }));
+    copy.splashes = [];
+    return copy;
+  }
+
+  update(dt, W, H, weather = 'petals', stepScale = 1) {
     if (weather === 'off') return;
+    const step = Math.max(0.1, Math.min(4, Number(stepScale) || 1));
 
     // Wind dynamics
-    this.windTarget += (-0.02 + Math.random() * 0.04);
+    this.windTarget += (-0.02 + Math.random() * 0.04) * step;
     this.windTarget = Math.max(-0.6, Math.min(0.6, this.windTarget));
-    this.wind += (this.windTarget - this.wind) * 0.02;
-
-    const timeSec = performance.now() * 0.001;
+    this.wind += (this.windTarget - this.wind) * Math.min(1, 0.02 * step);
 
     // Update Petals
     if (weather === 'petals') {
       for (const p of this.petals) {
-        p.angle += p.angVel;
-        p.tilt += p.tiltVel;
-        p.x += p.vx + this.wind + Math.sin(p.tilt) * 0.6;
-        p.y += p.vy;
+        p.angle += p.angVel * step;
+        p.tilt += p.tiltVel * step;
+        p.x += (p.vx + this.wind + Math.sin(p.tilt) * 0.6) * step;
+        p.y += p.vy * step;
 
         // Wrap or respawn
         if (p.y > H + 40) {
@@ -126,14 +179,14 @@ export class ParticleSystem {
     // Update Fireflies
     if (weather === 'fireflies') {
       for (const f of this.fireflies) {
-        f.wanderTimer += 0.04;
-        f.vx += Math.sin(f.wanderTimer * 0.7) * 0.04;
-        f.vy += Math.cos(f.wanderTimer * 0.5) * 0.04;
+        f.wanderTimer += 0.04 * step;
+        f.vx += Math.sin(f.wanderTimer * 0.7) * 0.04 * step;
+        f.vy += Math.cos(f.wanderTimer * 0.5) * 0.04 * step;
         f.vx = Math.max(-0.9, Math.min(0.9, f.vx));
         f.vy = Math.max(-0.7, Math.min(0.7, f.vy));
 
-        f.x += f.vx;
-        f.y += f.vy;
+        f.x += f.vx * step;
+        f.y += f.vy * step;
 
         if (f.x < -30) f.x = W + 20;
         if (f.x > W + 30) f.x = -20;
@@ -145,17 +198,72 @@ export class ParticleSystem {
     // Update Water Splashes
     for (let i = this.splashes.length - 1; i >= 0; i--) {
       const s = this.splashes[i];
-      s.x += s.vx;
-      s.y += s.vy;
-      s.vy += 0.16; // gravity
-      s.life -= s.decay;
+      s.x += s.vx * step;
+      s.y += s.vy * step;
+      s.vy += 0.16 * step; // gravity
+      s.life -= s.decay * step;
       if (s.life <= 0) {
         this.splashes.splice(i, 1);
       }
     }
   }
 
-  draw(g, W, H, weather = 'petals', palObj) {
+  drawVector(B, weather = 'petals', palObj, nowSec = null) {
+    if (!B || weather === 'off') return;
+    const petalColor = (palObj && palObj.C && palObj.C.red) || '#FF6B8B';
+    const highlightColor = (palObj && palObj.C && palObj.C.line) || '#FFE4E8';
+
+    if (weather === 'petals') {
+      for (const p of this.petals) {
+        const sx = Math.sin(p.tilt);
+        const rx = Math.max(0.12, Math.abs(sx)) * p.size * p.aspect;
+        const cos = Math.cos(p.angle);
+        const sin = Math.sin(p.angle);
+        const localPts = [
+          [0, -p.size * 1.1],
+          [rx * 0.92, -p.size * 0.45],
+          [rx * 1.05, p.size * 0.28],
+          [0, p.size],
+          [-rx * 1.05, p.size * 0.28],
+          [-rx * 0.92, -p.size * 0.45],
+        ];
+        const pts = localPts.map(([lx, ly]) => [
+          p.x + lx * cos - ly * sin,
+          p.y + lx * sin + ly * cos,
+        ]);
+        B.setAlpha(p.opacity);
+        B.fill(pts, sx > 0 ? petalColor : highlightColor);
+      }
+      B.setAlpha(1);
+    }
+
+    if (weather === 'fireflies') {
+      const now = nowSec != null ? nowSec : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
+      const circlePts = (cx, cy, radius, steps = 12) => {
+        const pts = [];
+        for (let k = 0; k < steps; k++) {
+          const a = (k / steps) * Math.PI * 2;
+          pts.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]);
+        }
+        return pts;
+      };
+      for (const f of this.fireflies) {
+        const pulse = 0.4 + 0.6 * Math.sin(now * f.pulseSpeed + f.phase);
+        if (pulse <= 0.05) continue;
+        const outerR = f.glowRadius * pulse;
+        const midR = outerR * 0.45;
+        B.setAlpha(0.28 * pulse);
+        B.fill(circlePts(f.x, f.y, outerR), '#FFDC50');
+        B.setAlpha(0.55 * pulse);
+        B.fill(circlePts(f.x, f.y, midR, 10), '#FFF5AA');
+        B.setAlpha(0.9 * pulse);
+        B.fill(circlePts(f.x, f.y, f.baseRadius * 0.6, 8), '#FFFFFF');
+      }
+      B.setAlpha(1);
+    }
+  }
+
+  draw(g, W, H, weather = 'petals', palObj, nowSec = null) {
     const petalColor = (palObj && palObj.C && palObj.C.red) || '#FF6B8B';
     const highlightColor = (palObj && palObj.C && palObj.C.line) || '#FFE4E8';
 
@@ -163,24 +271,7 @@ export class ParticleSystem {
     if (weather === 'petals') {
       g.save();
       for (const p of this.petals) {
-        const sx = Math.sin(p.tilt);
-        const sy = 1;
-        g.save();
-        g.translate(p.x, p.y);
-        g.rotate(p.angle);
-        g.scale(Math.max(0.12, Math.abs(sx)), sy);
-
-        g.globalAlpha = p.opacity;
-        g.fillStyle = sx > 0 ? petalColor : highlightColor;
-
-        // Draw delicate tear-shaped flower petal
-        g.beginPath();
-        g.moveTo(0, -p.size * 1.1);
-        g.bezierCurveTo(p.size * p.aspect, -p.size * 0.6, p.size * p.aspect * 1.2, p.size * 0.4, 0, p.size);
-        g.bezierCurveTo(-p.size * p.aspect * 1.2, p.size * 0.4, -p.size * p.aspect, -p.size * 0.6, 0, -p.size * 1.1);
-        g.fill();
-
-        g.restore();
+        drawPetal2D(g, p, petalColor, highlightColor);
       }
       g.restore();
     }
@@ -188,29 +279,11 @@ export class ParticleSystem {
     // Draw Fireflies
     if (weather === 'fireflies') {
       g.save();
-      const now = performance.now() * 0.001;
+      const now = nowSec != null ? nowSec : performance.now() * 0.001;
       const sprite = getFireflySprite();
       for (const f of this.fireflies) {
         const pulse = 0.4 + 0.6 * Math.sin(now * f.pulseSpeed + f.phase);
-        if (pulse <= 0.05) continue;
-
-        const glowR = f.glowRadius * pulse;
-        if (sprite) {
-          g.globalAlpha = pulse;
-          g.drawImage(sprite, f.x - glowR, f.y - glowR, glowR * 2, glowR * 2);
-        } else {
-          g.fillStyle = `rgba(255, 235, 120, ${0.45 * pulse})`;
-          g.beginPath();
-          g.arc(f.x, f.y, glowR, 0, Math.PI * 2);
-          g.fill();
-        }
-
-        // Tiny white hot core
-        g.globalAlpha = 0.9 * pulse;
-        g.fillStyle = '#FFFFFF';
-        g.beginPath();
-        g.arc(f.x, f.y, f.baseRadius * 0.6, 0, Math.PI * 2);
-        g.fill();
+        drawFirefly2D(g, f, pulse, sprite);
       }
       g.restore();
     }

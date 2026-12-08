@@ -509,3 +509,29 @@ test('Feedback email helper builds detailed FormSubmit box payload and delivers 
   assert.equal(calledMethod, 'POST');
   assert.equal(res.ok, true);
 });
+
+test('Poster Atmosphere shares ParticleSystem animation and exports into SVG and GIF palette', () => {
+  const engine = new GardenEngine();
+  const poster = engine.buildPoster('Bloom', 42, 'breathe', '1:1');
+
+  // Cloning particle state keeps live Poster preview untouched while stepping offline exports
+  const copy = engine.particles.cloneState();
+  const startY = copy.petals[0].y;
+  copy.update(33.33, poster.PW, poster.PH, 'petals', 2);
+  assert.notEqual(copy.petals[0].y, startY);
+  assert.equal(engine.particles.petals[0].y, startY);
+
+  // savePosterSVG includes identical live atmosphere particles when active
+  engine.updateSettings({ weather: 'off' });
+  const svgOff = engine.savePosterSVG(poster, 500, 0, 'poppy');
+  engine.updateSettings({ weather: 'petals' });
+  const svgPetals = engine.savePosterSVG(poster, 500, 0, 'poppy');
+  engine.updateSettings({ weather: 'fireflies' });
+  const svgFireflies = engine.savePosterSVG(poster, 500, 0, 'poppy');
+  assert.ok(svgPetals.length > svgOff.length);
+  assert.ok(svgFireflies.includes('#FFDC50'));
+
+  // gifPalette includes warm firefly glow colors when weather is fireflies
+  const palFirefly = gifPalette(0, null, 'fireflies');
+  assert.ok(palFirefly.some(([r, g, b]) => r === 255 && g === 245 && b === 170));
+});

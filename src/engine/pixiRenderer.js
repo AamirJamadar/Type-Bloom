@@ -494,17 +494,17 @@ export class PixiGardenRenderer {
     }
   }
 
-  paintParticles(particles, weather, palObj) {
+  paintParticleItems(petals, fireflies, splashes, weather, palObj, nowSec = null) {
     this.particleLayer.removeChildren();
     this.particleGfx.clear();
 
-    if (!particles || weather === 'off') return;
+    if (weather === 'off') return;
 
     const petalColor = (palObj && palObj.C && palObj.C.red) || '#FF6B8B';
     const highlightColor = (palObj && palObj.C && palObj.C.line) || '#FFE4E8';
 
-    if (weather === 'petals' && this.petalTexture) {
-      for (const p of particles.petals) {
+    if (weather === 'petals' && this.petalTexture && petals) {
+      for (const p of petals) {
         const sx = Math.sin(p.tilt);
         const sp = this.acquireParticleSprite(this.petalTexture);
         sp.anchor.set(0.5);
@@ -521,10 +521,12 @@ export class PixiGardenRenderer {
       }
     }
 
-    if (weather === 'fireflies' && this.fireflyTexture) {
-      const nowSec = performance.now() * 0.001;
-      for (const f of particles.fireflies) {
-        const pulse = 0.4 + 0.6 * Math.sin(nowSec * f.pulseSpeed + f.phase);
+    if (weather === 'fireflies' && this.fireflyTexture && fireflies) {
+      for (const f of fireflies) {
+        const pulse =
+          f.pulse != null
+            ? f.pulse
+            : 0.4 + 0.6 * Math.sin((nowSec != null ? nowSec : performance.now() * 0.001) * f.pulseSpeed + f.phase);
         if (pulse <= 0.05) continue;
 
         const glowR = f.glowRadius * pulse;
@@ -545,8 +547,8 @@ export class PixiGardenRenderer {
       this.particleLayer.addChild(this.particleGfx);
     }
 
-    if (particles.splashes.length > 0) {
-      for (const s of particles.splashes) {
+    if (splashes && splashes.length > 0) {
+      for (const s of splashes) {
         this.particleGfx.circle(s.x, s.y, s.radius * s.life);
         this.particleGfx.fill({ color: '#67E8F9', alpha: Math.max(0, s.life * 0.85) });
       }
@@ -554,6 +556,22 @@ export class PixiGardenRenderer {
         this.particleLayer.addChild(this.particleGfx);
       }
     }
+  }
+
+  paintParticles(particles, weather, palObj) {
+    if (!particles || weather === 'off') {
+      this.particleLayer.removeChildren();
+      this.particleGfx.clear();
+      return;
+    }
+    this.paintParticleItems(
+      particles.petals,
+      particles.fireflies,
+      particles.splashes,
+      weather,
+      palObj,
+      performance.now() * 0.001
+    );
   }
 
   paintTypeMode(engine, W, H, dpr, paletteIndex, flowerType, caretVisible = true) {
@@ -732,7 +750,11 @@ export class PixiGardenRenderer {
     const B = this.createBackend(this.sceneLayer, engine.shadowSprite, fontString, P.S);
     const { tt, st, skip } = engine.buildPosterState(t, P, pc, B);
     if (skip) {
-      this.renderer.render({ container: this.stage });
+      if (engine.particles && engine.settings.weather !== 'off') {
+      this.paintParticles(engine.particles, engine.settings.weather, pc);
+    }
+
+    this.renderer.render({ container: this.stage });
       return;
     }
 
@@ -764,6 +786,10 @@ export class PixiGardenRenderer {
           this.overlayLayer.addChild(this.overlayGfx);
         }
       }
+    }
+
+    if (engine.particles && engine.settings.weather !== 'off') {
+      this.paintParticles(engine.particles, engine.settings.weather, pc);
     }
 
     this.renderer.render({ container: this.stage });

@@ -7,6 +7,7 @@ import {
   FLOWER_ANIMS,
   JITTER_MODES,
   FONT_OPTIONS,
+  WEATHER_MODES,
 } from '../engine/constants';
 import CustomPaletteEditor from './CustomPaletteEditor';
 import InkBleedOverlay, { getEventOrigin } from './InkBleedOverlay';
@@ -283,6 +284,13 @@ export default function PosterMode({
     }
   };
 
+  const handleSelectAtmosphere = (weatherId) => {
+    onUpdateSettings({ weather: weatherId });
+    if (paused) {
+      drawPosterFrame(elapsedRef.current);
+    }
+  };
+
   useEffect(() => {
     if (!active) return;
     const pData = engine.buildPoster(text, seed, presetId, ratioId);
@@ -295,7 +303,7 @@ export default function PosterMode({
     if (paused && active) {
       drawPosterFrame(elapsedRef.current);
     }
-  }, [paused, active, settings?.flowerAnim, settings?.jitterMode, paletteIndex, flowerType, drawPosterFrame]);
+  }, [paused, active, settings?.flowerAnim, settings?.jitterMode, settings?.weather, paletteIndex, flowerType, drawPosterFrame]);
 
   // Animation Loop for Poster Preview (supports Play/Pause & pauses on hidden tab)
   useEffect(() => {
@@ -310,6 +318,7 @@ export default function PosterMode({
       lastTs = ts;
       if (!paused && !busy && !document.hidden) {
         elapsedRef.current += dt;
+        engine.stepPosterAtmosphere(dt, posterDataRef.current);
         drawPosterFrame(elapsedRef.current);
       }
       rafRef.current = requestAnimationFrame(loop);
@@ -627,6 +636,32 @@ export default function PosterMode({
                       onClick={() => handleSelectJitter(id)}
                     >
                       <span style={{ fontSize: '13px' }}>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="sec">
+              <div className="lbl">Atmosphere</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                {WEATHER_MODES.map((w) => {
+                  const selected = (settings.weather || 'petals') === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      aria-pressed={selected}
+                      className={`preset ${selected ? 'selected' : ''}`}
+                      onClick={() => handleSelectAtmosphere(w.id)}
+                      style={{
+                        padding: '8px 6px',
+                        alignItems: 'center',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <span style={{ fontSize: '12.5px', fontWeight: 500 }}>{w.label}</span>
+                      <small style={{ fontSize: '10px', lineHeight: 1.25 }}>{w.sub}</small>
                     </button>
                   );
                 })}
