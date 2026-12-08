@@ -342,7 +342,7 @@ export default function SuggestionsWidget({
       </AnimatePresence>
 
       {mode !== 'poster' && (
-        <button
+        <motion.button
           type="button"
           className={`suggestions-trigger-pill ${open ? 'active' : ''}`}
           data-lg=""
@@ -353,6 +353,11 @@ export default function SuggestionsWidget({
             e.stopPropagation();
             setOpen((prev) => !prev);
           }}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          whileHover={{ y: -1, scale: 1.03 }}
+          whileTap={{ scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 32 }}
         >
           <svg
             className="suggestions-trigger-icon"
@@ -369,7 +374,7 @@ export default function SuggestionsWidget({
             <polygon points="22 2 15 22 11 13 2 9 22 2" />
           </svg>
           <span>SUGGESTIONS</span>
-        </button>
+        </motion.button>
       )}
     </div>
   );

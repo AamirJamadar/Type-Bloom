@@ -1,17 +1,11 @@
 /* Interactive Hover Button inspired by Magic UI - Adapted for Type Bloom */
 
-@property --border-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes rotateBorderAngle {
+@keyframes ihbLoopLine {
   0% {
-    --border-angle: 0deg;
+    stroke-dashoffset: 0;
   }
   100% {
-    --border-angle: 360deg;
+    stroke-dashoffset: -100;
   }
 }
 
@@ -25,7 +19,7 @@
   padding: 0 16px;
   box-sizing: border-box;
   border-radius: 999px;
-  border: 1px solid transparent !important;
+  border: none !important;
   text-decoration: none;
   cursor: pointer;
   overflow: hidden;
@@ -34,9 +28,10 @@
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
+  background-color: color-mix(in srgb, var(--pal-stem, #3257FF) 16%, var(--lg-surface)) !important;
   color: var(--lg-ink);
   text-shadow: var(--lg-text-shadow);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
   transition: min-width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
               transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 0.4s ease;
@@ -53,42 +48,55 @@
   transition: transform 0.15s ease;
 }
 
-/* Full Loop Animated Dark Rainbow Border hugging the exact pill curve */
-.ihb-border-loop {
+/* Crisp SVG pill curve track + continuous looping line */
+.ihb-border-svg {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
-  padding: 1.5px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 5;
-  background: conic-gradient(
-    from var(--border-angle, 0deg) at 50% 50%,
-    #7C3AED 0%,    /* Deep Violet */
-    #2563EB 14%,   /* Sapphire Blue */
-    #0D9488 28%,   /* Deep Teal */
-    #059669 42%,   /* Emerald */
-    #D97706 57%,   /* Dark Amber/Gold */
-    #DC2626 71%,   /* Rich Crimson */
-    #9333EA 85%,   /* Royal Purple */
-    #7C3AED 100%   /* Deep Violet */
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: rotateBorderAngle 3.8s linear infinite;
-  filter: drop-shadow(0 0 5px rgba(124, 58, 237, 0.5));
+  overflow: visible;
 }
 
-/* Background expanding white circle ripple */
+.ihb-border-track,
+.ihb-border-line {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  fill: none;
+  stroke-linecap: round;
+}
+
+.ihb-border-track {
+  stroke: color-mix(in srgb, var(--lg-ink, #ffffff) 26%, transparent);
+  stroke-width: 1.25px;
+}
+
+.ihb-border-line {
+  stroke: url(#ihb-loop-grad);
+  stroke-width: 2px;
+  stroke-dasharray: 28 72;
+  stroke-dashoffset: 0;
+  animation: ihbLoopLine 2.8s linear infinite;
+  filter: drop-shadow(0 0 4px var(--pal-flower, rgba(124, 58, 237, 0.55)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ihb-border-line {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+/* Background expanding circle ripple */
 .ihb-bg-circle {
   position: absolute;
   left: 14px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
+  background: var(--pal-flower, var(--lg-ink));
+  box-shadow: 0 0 8px var(--pal-flower, rgba(255, 255, 255, 0.65));
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
               background 0.5s ease,
               opacity 0.5s ease,
@@ -99,11 +107,11 @@
 
 .interactive-hover-btn:hover .ihb-bg-circle {
   transform: scale(52);
-  background: rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--pal-flower, #ffffff) 18%, transparent);
   box-shadow: none;
 }
 
-/* The Animated Dot-to-Arrow Element: White dot before hover, animates into arrow on hover */
+/* The Animated Dot-to-Arrow Element: palette dot before hover, animates into arrow on hover */
 .ihb-dot-arrow-wrapper {
   position: absolute;
   left: 14px;
@@ -112,8 +120,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: #ffffff;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9), 0 0 14px rgba(255, 255, 255, 0.45);
+  background-color: var(--pal-flower, var(--lg-ink));
+  box-shadow: 0 0 8px var(--pal-flower, rgba(255, 255, 255, 0.8));
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { GardenEngine } from './engine/gardenEngine';
 import { sound } from './engine/audioEngine';
 import { DEFAULT_CUSTOM_PALETTE, FONT_OPTIONS } from './engine/constants';
@@ -317,6 +317,7 @@ export default function App() {
   const isDarkTone = mode === 'poster' || currentPalette.isDarkBg || currentPalette.isLightText;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       data-tg="app"
       data-glass-tone={isDarkTone ? 'dark' : 'light'}
@@ -325,6 +326,10 @@ export default function App() {
         backgroundColor: currentPalette.bg,
         '--theme-bg': currentPalette.bg,
         '--theme-ink': isDarkTone ? '#FFFFFF' : '#090D16',
+        '--pal-bg': currentPalette.bg,
+        '--pal-flower': currentPalette.C.red,
+        '--pal-stem': currentPalette.C.blue,
+        '--pal-text': currentPalette.C.text,
         backgroundImage:
           currentPalette.bg === '#000000'
             ? 'radial-gradient(circle at 50% 50%, #1c1f26 0%, #181a22 16%, #13151b 32%, #0c0d12 52%, #050608 74%, #000000 100%)'
@@ -437,5 +442,6 @@ export default function App() {
         />
       )}
     </div>
+    </MotionConfig>
   );
 }

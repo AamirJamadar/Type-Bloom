@@ -25,8 +25,18 @@ export function InteractiveHoverButton({
       onClick={handleClick}
       {...props}
     >
-      {/* Half loop glowing border animation */}
-      <span className="ihb-border-loop" aria-hidden="true" />
+      {/* Crisp pill curve track + continuous looping line */}
+      <svg className="ihb-border-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="ihb-loop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="var(--pal-flower, #7C3AED)" />
+            <stop offset="50%" stopColor="var(--pal-stem, #059669)" />
+            <stop offset="100%" stopColor="var(--pal-flower, #2563EB)" />
+          </linearGradient>
+        </defs>
+        <rect className="ihb-border-track" x="1" y="1" rx="18" ry="18" />
+        <rect className="ihb-border-line" x="1" y="1" rx="18" ry="18" pathLength="100" />
+      </svg>
 
       {/* Background expanding white circle ripple */}
       <span className="ihb-bg-circle" aria-hidden="true" />

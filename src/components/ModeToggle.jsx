@@ -15,12 +15,15 @@ export default function ModeToggle({
   return (
     <div className="top-nav-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
       {/* Music Toggle */}
-      <button
+      <motion.button
         type="button"
         className={`music-toggle-btn ${isMusicPlaying ? 'playing' : ''}`}
         data-lg=""
         onClick={onToggleMusic}
         aria-label={isMusicPlaying ? 'Turn off ambient music' : 'Turn on ambient music'}
+        whileHover={{ scale: 1.03 }}
+        whileTap={{ scale: 0.95 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 32 }}
       >
         <span className="music-toggle-icon">
           {isMusicPlaying ? (
@@ -50,7 +53,7 @@ export default function ModeToggle({
             <span className="bar bar-3" />
           </span>
         )}
-      </button>
+      </motion.button>
 
       <div data-tg="modes" data-lg="">
         {modes.map((m) => {

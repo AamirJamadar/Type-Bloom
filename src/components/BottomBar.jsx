@@ -164,7 +164,7 @@ export default function BottomBar({
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', pointerEvents: 'auto' }}>
-          <button
+          <motion.button
             type="button"
             className={`commands-trigger-pill ${!cmdCollapsed ? 'open' : ''}`}
             data-lg=""
@@ -174,6 +174,9 @@ export default function BottomBar({
             }}
             aria-expanded={!cmdCollapsed}
             title={cmdCollapsed ? 'Expand commands menu' : 'Collapse commands menu'}
+            whileHover={{ y: -1, scale: 1.03 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
           >
             <span className="cmd-panel-dot" />
             <span className="cmd-panel-title">COMMANDS</span>
@@ -190,7 +193,7 @@ export default function BottomBar({
             >
               <polyline points="6 9 12 15 18 9" />
             </svg>
-          </button>
+          </motion.button>
 
           <InteractiveHoverButton
             text="Bugs"
@@ -306,7 +309,12 @@ export default function BottomBar({
           )}
         </AnimatePresence>
 
-        <div data-tg="ctrls">
+        <motion.div
+          data-tg="ctrls"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+        >
           {/* Flower selector dock */}
           <div className="crow">
             <div className="flower-glass-dock" data-lg="">
@@ -390,7 +398,7 @@ export default function BottomBar({
                   ? 'rgba(255, 255, 255, 0.22)'
                   : 'rgba(0, 0, 0, 0.18)';
                 return (
-                  <button
+                  <motion.button
                     key={p[0]}
                     type="button"
                     data-tg="sw"
@@ -402,20 +410,23 @@ export default function BottomBar({
                         setPaletteIndex(i, e);
                         setCustomPalOpen(false);
                       }}
+                    animate={{ scale: isSelected ? 1.15 : 1 }}
+                    whileHover={{ scale: 1.22 }}
+                    whileTap={{ scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 28 }}
                     style={{
                       background: p[1],
                       border:
                         '1.5px solid ' +
                         (isSelected ? textColor : p[1] === bgColor ? uiLine : defaultRim),
-                      transform: isSelected ? 'scale(1.15)' : 'scale(1)',
                     }}
                   >
                     <span data-tg="dot" style={{ background: p[2] }} />
-                  </button>
+                  </motion.button>
                 );
               })}
 
-              <button
+              <motion.button
                 ref={customBtnRef}
                 type="button"
                 data-tg="sw"
@@ -429,11 +440,14 @@ export default function BottomBar({
                   setPaletteIndex('custom', e);
                   setCustomPalOpen((prev) => !prev);
                 }}
+                animate={{ scale: paletteIndex === 'custom' ? 1.15 : 1 }}
+                whileHover={{ scale: 1.22 }}
+                whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
                 style={{
                   border:
                     '1.5px solid ' +
                     (paletteIndex === 'custom' ? textColor : uiLine),
-                  transform: paletteIndex === 'custom' ? 'scale(1.15)' : 'scale(1)',
                 }}
               >
                 <span
@@ -445,29 +459,35 @@ export default function BottomBar({
                         : '#FFFFFF',
                   }}
                 />
-              </button>
+              </motion.button>
             </div>
 
             <div className="btns">
-              <button
+              <motion.button
                 type="button"
                 className="pill"
                 data-lg=""
                 onClick={handleCopyClick}
                 title={`Copy current words (${modKey}+C)`}
+                whileHover={{ y: -1, scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 32 }}
               >
                 {copied ? '✓ Copied' : 'Copy'}
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
                 className="pill"
                 data-lg=""
                 onClick={handlePasteClick}
                 title={`Paste text into garden (${modKey}+V)`}
+                whileHover={{ y: -1, scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 32 }}
               >
                 Paste
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
                 className="pill"
                 data-lg=""
@@ -475,10 +495,13 @@ export default function BottomBar({
                   e.stopPropagation();
                   onSavePNG();
                 }}
+                whileHover={{ y: -1, scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 32 }}
               >
                 PNG
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
                 className="pill"
                 data-lg=""
@@ -486,12 +509,15 @@ export default function BottomBar({
                   e.stopPropagation();
                   onSaveSVG();
                 }}
+                whileHover={{ y: -1, scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 32 }}
               >
                 SVG
-              </button>
+              </motion.button>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Bottom-Right Refined Settings Corner */}
@@ -714,7 +740,7 @@ export default function BottomBar({
             )}
           </AnimatePresence>
 
-          <button
+          <motion.button
             type="button"
             className={`settings-trigger-pill ${settingsOpen ? 'active' : ''}`}
             data-lg=""
@@ -725,6 +751,11 @@ export default function BottomBar({
               e.stopPropagation();
               setSettingsOpen((prev) => !prev);
             }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -1, scale: 1.03 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
           >
             <svg
               className={`settings-gear-icon ${settingsOpen ? 'open' : ''}`}
@@ -741,7 +772,7 @@ export default function BottomBar({
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
             <span>SETTINGS</span>
-          </button>
+          </motion.button>
         </div>
       )}
     </>
