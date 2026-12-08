@@ -18,28 +18,16 @@ export function InteractiveHoverButton({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`interactive-hover-btn ${className}`}
-      data-lg=""
+      className={`interactive-hover-btn glow-on-hover ${className}`}
       role="button"
       title={`${text} → ${hoverText} (${href})`}
       onClick={handleClick}
       {...props}
     >
-      {/* Crisp pill curve track + continuous looping line */}
-      <svg className="ihb-border-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="ihb-loop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--pal-flower, #7C3AED)" />
-            <stop offset="50%" stopColor="var(--pal-stem, #059669)" />
-            <stop offset="100%" stopColor="var(--pal-flower, #2563EB)" />
-          </linearGradient>
-        </defs>
-        <rect className="ihb-border-track" x="1" y="1" rx="18" ry="18" />
-        <rect className="ihb-border-line" x="1" y="1" rx="18" ry="18" pathLength="100" />
-      </svg>
-
-      {/* Background expanding white circle ripple */}
-      <span className="ihb-bg-circle" aria-hidden="true" />
+      {/* Clipped inner ripple so outer glow-on-hover halo is never cut off */}
+      <span className="ihb-inner-clip" aria-hidden="true">
+        <span className="ihb-bg-circle" />
+      </span>
 
       {/* The white dot that morphs and animates into the arrow on hover */}
       <span className="ihb-dot-arrow-wrapper" aria-hidden="true">

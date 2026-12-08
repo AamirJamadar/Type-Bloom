@@ -326,10 +326,6 @@ export default function App() {
         backgroundColor: currentPalette.bg,
         '--theme-bg': currentPalette.bg,
         '--theme-ink': isDarkTone ? '#FFFFFF' : '#090D16',
-        '--pal-bg': currentPalette.bg,
-        '--pal-flower': currentPalette.C.red,
-        '--pal-stem': currentPalette.C.blue,
-        '--pal-text': currentPalette.C.text,
         backgroundImage:
           currentPalette.bg === '#000000'
             ? 'radial-gradient(circle at 50% 50%, #1c1f26 0%, #181a22 16%, #13151b 32%, #0c0d12 52%, #050608 74%, #000000 100%)'

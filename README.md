@@ -43,12 +43,12 @@ Whether composing poetry, crafting posters, or playing with procedural nature si
 - 🖼️ **Poster & Studio Mode**:
   - Flexible aspect ratio presets: **1:1 (Square)**, **4:5 (Social)**, **9:16 (Story/Mobile)**, and **16:9 (Cinematic)**.
   - Multi-resolution scaling: Download at **1x**, **2x (Retina)**, or **3x (Ultra HD)**.
-  - Scaled exports in **PNG**, vector **SVG**, animated **GIF**, and **WebM** video formats.
-- 🦋 **Living Atmosphere**: Drifting petals, floating fireflies with radial glows, soft procedural wind sway, and fluttering butterflies that wander through your garden.
-- 🎶 **Generative Soundscape**: Built-in Web Audio API engine featuring soothing bubble typing sounds, blossom chimes, and ambient tranquility.
+  - Scaled exports in **PNG**, vector **SVG**, animated **GIF**, **PNG frames (.zip)**, and **MP4 / WebM** video formats—all including live Poster Atmosphere (**Petal Drift**, **Fireflies**, or **Off**).
+- 🦋 **Living Atmosphere**: Drifting petals, floating fireflies with radial glows, soft procedural wind sway, and fluttering butterflies shared seamlessly across Type Mode and Poster Mode.
+- 🎶 **Generative Soundscape**: Built-in Web Audio API engine featuring resonant impulse UI clicks, blossom chimes, and ambient tranquility.
 - ⏳ **Cinematic Loading Experience**: Pure black splash screen with `'Syne'` display typography filled by a rising liquid wave, a bottom-left `5×7` **Dot Matrix** progress counter, letter scatter physics, and background preloading of fonts, audio, and engine caches.
 - ✉️ **Direct Suggestions & Improvements**: Bottom-left glassmorphic feedback modal sending structured improvement reports straight to Gmail via FormSubmit, with temporary `sessionStorage` persistence across Settings, Poster, and active workspace state.
-- 🐞 **Interactive Dark Rainbow Action Button**: Custom expanding pill component with a full-loop dark rainbow gradient hugging its exact curves.
+- 🐞 **Interactive Glow-on-Hover Action Button**: Custom expanding `#111` pill component with a smooth blurred rainbow glow border (`glow-on-hover`) on hover.
 
 ---
 
