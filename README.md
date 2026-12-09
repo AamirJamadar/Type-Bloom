@@ -42,8 +42,8 @@ Whether composing poetry, crafting posters, or playing with procedural nature si
 - 🎨 **31 Predefined Palettes + Custom Studio**: Hand-crafted color harmonies ranging from twilight ink and botanical emeralds to neon pastels, plus a real-time custom palette creator.
 - 🖼️ **Poster & Studio Mode**:
   - Flexible aspect ratio presets: **1:1 (Square)**, **4:5 (Social)**, **9:16 (Story/Mobile)**, and **16:9 (Cinematic)**.
-  - Multi-resolution scaling: Download at **1x**, **2x (Retina)**, or **3x (Ultra HD)**.
-  - Scaled exports in **PNG**, vector **SVG**, animated **GIF**, **PNG frames (.zip)**, and **MP4 / WebM** video formats—all including live Poster Atmosphere (**Petal Drift**, **Fireflies**, or **Off**).
+  - Multi-resolution exports at **720**, **1080**, **1440**, and **2160** with selectable **15 / 24 / 30 / 60 FPS**.
+  - Scaled exports in **PNG**, vector **SVG**, animated **GIF**, **PNG frames (.zip)**, and constant-frame-rate WebCodecs **MP4 / WebM** video—complete with live Poster Atmosphere (**Petal Drift**, **Fireflies**, or **Off**) and a minimalist synced progress fill on export buttons.
 - 🦋 **Living Atmosphere**: Drifting petals, floating fireflies with radial glows, soft procedural wind sway, and fluttering butterflies shared seamlessly across Type Mode and Poster Mode.
 - 🎶 **Generative Soundscape**: Built-in Web Audio API engine featuring resonant impulse UI clicks, blossom chimes, and ambient tranquility.
 - ⏳ **Cinematic Loading Experience**: Pure black splash screen with `'Syne'` display typography filled by a rising liquid wave, a bottom-left `5×7` **Dot Matrix** progress counter, letter scatter physics, and background preloading of fonts, audio, and engine caches.
@@ -160,6 +160,7 @@ type-bloom/
 │   │   ├── gardenEngine.js
 │   │   ├── inkBleed.js
 │   │   ├── layout.js
+│   │   ├── mp4Muxer.js
 │   │   ├── particles.js
 │   │   ├── pixiRenderer.js
 │   │   ├── preloader.js

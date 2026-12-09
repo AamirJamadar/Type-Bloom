@@ -429,12 +429,12 @@ test('Temporary sessionStorage persistence saves and restores Settings, Poster, 
     butterflies: false,
   });
 
-  saveSessionPosterState({ ratioId: '16:9', presetId: 'wind', exportFps: 60, resolutionScale: '1440', paused: true }, mockStorage);
+  saveSessionPosterState({ ratioId: '16:9', presetId: 'wind', exportFps: 60, resolutionScale: '2160', paused: true }, mockStorage);
   assert.deepEqual(loadSessionPosterState(mockStorage), {
     ratioId: '16:9',
     presetId: 'wind',
     exportFps: 60,
-    resolutionScale: '1440',
+    resolutionScale: '2160',
     paused: true,
   });
 
@@ -546,7 +546,7 @@ test('Poster Atmosphere shares ParticleSystem animation and exports into SVG and
   assert.ok(palFirefly.some(([r, g, b]) => r === 255 && g === 245 && b === 170));
 });
 
-test('Poster exports scale vector resolution cleanly across 720, 1080, and 1440 without stretching', () => {
+test('Poster exports scale vector resolution cleanly across 720, 1080, 1440, and 2160 without stretching', () => {
   const engine = new GardenEngine();
   const poster = engine.buildPoster('Bloom', 42, 'breathe', '1:1');
   const poster16x9 = engine.buildPoster('Bloom', 42, 'breathe', '16:9');
@@ -555,20 +555,24 @@ test('Poster exports scale vector resolution cleanly across 720, 1080, and 1440 
   assert.deepEqual(getExportDimensions(poster, '1080'), { scale: 1, width: 1080, height: 1080 });
   assert.equal(getExportDimensions(poster, '1440').width, 1440);
   assert.equal(getExportDimensions(poster, '1440').height, 1440);
+  assert.equal(getExportDimensions(poster, '2160').width, 2160);
+  assert.equal(getExportDimensions(poster, '2160').height, 2160);
 
   assert.equal(getExportDimensions(poster16x9, '720').width, 720);
   assert.equal(getExportDimensions(poster16x9, '1080').width, 1080);
   assert.equal(getExportDimensions(poster16x9, '1440').width, 1440);
-  assert.equal(getExportDimensions(poster16x9, '1440').height, 810);
+  assert.equal(getExportDimensions(poster16x9, '2160').width, 2160);
+  assert.equal(getExportDimensions(poster16x9, '2160').height, 1214);
 
   assert.equal(getGifExportDimensions(poster, '720').width, 480);
   assert.equal(getGifExportDimensions(poster, '1080').width, 540);
   assert.equal(getGifExportDimensions(poster, '1440').width, 720);
+  assert.equal(getGifExportDimensions(poster, '2160').width, 960);
 
-  // SVG keeps logical viewBox at P.PW x P.PH while scaling output dimensions cleanly to 1440
-  const scale1440 = getExportDimensions(poster, '1440').scale;
-  const svg1440 = engine.savePosterSVG(poster, 400, 0, 'poppy', 'poster-1440.svg', scale1440);
-  assert.ok(svg1440.includes('width="1440" height="1440" viewBox="0 0 1080 1080"'));
+  // SVG keeps logical viewBox at P.PW x P.PH while scaling output dimensions cleanly to 2160
+  const scale2160 = getExportDimensions(poster, '2160').scale;
+  const svg2160 = engine.savePosterSVG(poster, 400, 0, 'poppy', 'poster-2160.svg', scale2160);
+  assert.ok(svg2160.includes('width="2160" height="2160" viewBox="0 0 1080 1080"'));
 
   // posterDraw applies scale transform natively via Canvas 2D setTransform
   let lastTransform = null;
@@ -610,7 +614,7 @@ test('Poster exports scale vector resolution cleanly across 720, 1080, and 1440 
   assert.deepEqual(lastTransform, [2, 0, 0, 2, 0, 0]);
   assert.equal(engine.currentDpr, 2);
 
-  const highResCodecs = getVideoCodecCandidates(1440, 1440, () => true);
+  const highResCodecs = getVideoCodecCandidates(2160, 2160, () => true);
   assert.ok(highResCodecs[0].startsWith('video/webm'));
   assert.ok(!highResCodecs.includes('video/mp4;codecs=avc1.42E01E'));
   const standardCodecs = getVideoCodecCandidates(1080, 1080, () => true);

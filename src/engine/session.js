@@ -16,7 +16,7 @@ export const SESSION_KEYS = {
 };
 
 const VALID_FPS = new Set([15, 24, 30, 60]);
-const VALID_RESOLUTIONS = new Set(['720', '1080', '1440']);
+const VALID_RESOLUTIONS = new Set(['720', '1080', '1440', '2160']);
 const VALID_FLOWERS = new Set(FLOWERS.map(([id]) => id));
 const VALID_FONTS = new Set(FONT_OPTIONS.map((f) => f.id));
 const VALID_RATIOS = new Set(RATIOS.map((r) => r.id));

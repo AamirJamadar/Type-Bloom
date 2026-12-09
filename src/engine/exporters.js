@@ -31,12 +31,14 @@ const RESOLUTION_LONG_EDGE = {
   720: 720,
   1080: 1080,
   1440: 1440,
+  2160: 2160,
 };
 
 const GIF_LONG_EDGE = {
   720: 480,
   1080: 540,
   1440: 720,
+  2160: 960,
 };
 
 function resolveEdgeTarget(resolution, table) {
@@ -47,7 +49,7 @@ function resolveEdgeTarget(resolution, table) {
   return table[key] || table[1080];
 }
 
-/** Compute exact even integer pixel dimensions for Poster exports given a resolution ('720'|'1080'|'1440') or numeric scale. */
+/** Compute exact even integer pixel dimensions for Poster exports given a resolution ('720'|'1080'|'1440'|'2160') or numeric scale. */
 export function getExportDimensions(P, resolution = '1080') {
   const targetEdge = resolveEdgeTarget(resolution, RESOLUTION_LONG_EDGE);
   const sc = targetEdge ? targetEdge / Math.max(P.PW, P.PH) : Math.max(0.25, Math.min(4, Number(resolution) || 1));
@@ -58,7 +60,7 @@ export function getExportDimensions(P, resolution = '1080') {
   };
 }
 
-/** Map selected Poster resolution ('720', '1080', '1440') to smooth, crisp GIF pixel dimensions. */
+/** Map selected Poster resolution ('720', '1080', '1440', '2160') to smooth, crisp GIF pixel dimensions. */
 export function getGifExportDimensions(P, resolution = '1080') {
   const targetEdge = resolveEdgeTarget(resolution, GIF_LONG_EDGE);
   const gifScale = targetEdge
@@ -324,7 +326,7 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
   const dst = document.createElement('canvas');
   dst.width = GW;
   dst.height = GH;
-  const dg = dst.getContext('2d', { willReadFrequently: true });
+  const dg = dst.getContext('2d', { willReadFrequently: true, alpha: false });
   dg.imageSmoothingQuality = 'high';
 
   const pal = gifPalette(paletteIndex, engine.customPalette, engine.settings?.weather);
@@ -388,7 +390,9 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
     }
 
     const data = lzw(idx);
-    const out = [0x21, 0xF9, 0x04, 0x04, ...u16(delay), 0, 0, 0x2C, 0, 0, 0, 0, ...u16(GW), ...u16(GH), 0, 8];
+    // Distribute 30ms/40ms GIF centiseconds cleanly at 30fps so loops keep exact real-time duration
+    const frameDelay = FPS === 30 ? (f % 3 === 0 ? 4 : 3) : delay;
+    const out = [0x21, 0xF9, 0x04, 0x04, ...u16(frameDelay), 0, 0, 0x2C, 0, 0, 0, 0, ...u16(GW), ...u16(GH), 0, 8];
     for (let o = 0; o < data.length; o += 255) {
       const chunk = data.slice(o, o + 255);
       out.push(chunk.length, ...chunk);
@@ -491,7 +495,7 @@ async function recordCanvasWithCodec(engine, P, paletteIndex, flowerType, onProg
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { alpha: false });
   // Use manual captureStream(0) + requestFrame() paced to fixed deadlines for smooth CFR-like timestamps
   const stream = c.captureStream(0);
   const track = stream.getVideoTracks()[0];
@@ -578,7 +582,7 @@ async function recordCanvasWithCodec(engine, P, paletteIndex, flowerType, onProg
 
 function calcVideoBitrate(width, height, fps) {
   const pixelScale = (width * height) / (1080 * 1080);
-  return Math.min(20e6, Math.max(5e6, Math.round(8e6 * pixelScale * (fps >= 48 ? 1.25 : 1))));
+  return Math.min(16e6, Math.max(4e6, Math.round(6e6 * pixelScale * (fps >= 48 ? 1.25 : 1))));
 }
 
 /** Encode exact CFR MP4 offline via WebCodecs so slow renders never cause choppy timestamps. */
@@ -597,6 +601,7 @@ async function encodeVideoWithWebCodecs(engine, P, paletteIndex, flowerType, onP
       height,
       framerate: fps,
       bitrate,
+      bitrateMode: 'variable',
       avc: { format: 'avc' },
       latencyMode: 'realtime',
     };
@@ -615,7 +620,7 @@ async function encodeVideoWithWebCodecs(engine, P, paletteIndex, flowerType, onP
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { alpha: false });
 
   const chunks = [];
   let avcConfig = null;

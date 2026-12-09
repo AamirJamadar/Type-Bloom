@@ -829,13 +829,13 @@ export default function PosterMode({
             <span style={{ fontSize: '11px', opacity: 0.75, fontWeight: 500 }}>{exportFps} FPS</span>
           </div>
 
-          {/* Resolution Selector (720, 1080, 1440) */}
+          {/* Resolution Selector (720, 1080, 1440, 2160) */}
           <div style={{ marginBottom: '8px' }}>
             <div className="sub" style={{ marginBottom: '6px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Resolution
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-              {['720', '1080', '1440'].map((resId) => {
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+              {['720', '1080', '1440', '2160'].map((resId) => {
                 const dims = getExportDimensions({ PW: currentRatio.w, PH: currentRatio.h }, resId);
                 const selected = resolutionScale === resId;
                 return (
@@ -846,7 +846,7 @@ export default function PosterMode({
                     className={`preset ${selected ? 'selected' : ''}`}
                     onClick={() => setResolutionScale(resId)}
                     style={{
-                      padding: '7px 4px',
+                      padding: '7px 2px',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -856,7 +856,7 @@ export default function PosterMode({
                     }}
                   >
                     <span style={{ fontSize: '13px', fontWeight: 600 }}>{resId}</span>
-                    <small style={{ fontSize: '10px', whiteSpace: 'nowrap' }}>{`${dims.width} × ${dims.height}`}</small>
+                    <small style={{ fontSize: '9px', whiteSpace: 'nowrap' }}>{`${dims.width}×${dims.height}`}</small>
                   </button>
                 );
               })}
