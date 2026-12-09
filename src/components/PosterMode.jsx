@@ -17,6 +17,7 @@ import {
   createPixiGardenRenderer,
   destroyPixiRendererOnCanvas,
 } from '../engine/pixiRenderer';
+import { getExportDimensions, getGifExportDimensions } from '../engine/exporters';
 
 export default function PosterMode({
   engine,
@@ -48,6 +49,7 @@ export default function PosterMode({
   const [resolutionScale, setResolutionScale] = useState(initialPoster.resolutionScale);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exportFill, setExportFill] = useState({ id: null, progress: 0, fading: false });
   const [paused, setPaused] = useState(initialPoster.paused);
   const [copied, setCopied] = useState(false);
   const [fontVersion, setFontVersion] = useState(0);
@@ -72,6 +74,7 @@ export default function PosterMode({
   const pixiStateRef = useRef('pending');
   const elapsedRef = useRef(0);
   const abortControllerRef = useRef(null);
+  const fillResetRef = useRef(null);
   const drawArgsRef = useRef({ paletteIndex, flowerType });
 
   useEffect(() => {
@@ -197,6 +200,9 @@ export default function PosterMode({
 
   const currentPreset = PRESETS.find((p) => p.id === presetId) || PRESETS[0];
   const currentRatio = RATIOS.find((r) => r.id === ratioId) || RATIOS[0];
+  const currentDims = getExportDimensions({ PW: currentRatio.w, PH: currentRatio.h }, resolutionScale);
+  const gifDims = getGifExportDimensions({ PW: currentRatio.w, PH: currentRatio.h }, resolutionScale);
+  const resTag = String(resolutionScale || '1080');
 
   const handleCopyText = async () => {
     if (!text) return;
@@ -337,24 +343,68 @@ export default function PosterMode({
     if (!active) posterInkRef.current?.cancel();
   }, [active]);
 
-  // Cancel any in-flight export if component unmounts
+  // Cancel any in-flight export or fill timer if component unmounts
   useEffect(() => {
     return () => {
       posterInkRef.current?.cancel();
       if (abortControllerRef.current) abortControllerRef.current.abort();
+      if (fillResetRef.current) clearTimeout(fillResetRef.current);
     };
   }, []);
 
-  const runExport = async (initialMsg, runner) => {
+  const clearFillSoon = useCallback((holdMs = 0) => {
+    if (fillResetRef.current) {
+      clearTimeout(fillResetRef.current);
+      fillResetRef.current = null;
+    }
+    if (holdMs <= 0) {
+      setExportFill({ id: null, progress: 0, fading: false });
+      return;
+    }
+    fillResetRef.current = setTimeout(() => {
+      setExportFill((prev) => (prev.id ? { ...prev, progress: 1, fading: true } : prev));
+      fillResetRef.current = setTimeout(() => {
+        fillResetRef.current = null;
+        setExportFill({ id: null, progress: 0, fading: false });
+      }, 320);
+    }, holdMs);
+  }, []);
+
+  const flashQuickFill = useCallback((id) => {
+    clearFillSoon(0);
+    setExportFill({ id, progress: 0, fading: false });
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+    raf(() => {
+      raf(() => {
+        setExportFill((prev) => (prev.id === id ? { id, progress: 1, fading: false } : prev));
+      });
+    });
+    clearFillSoon(320);
+  }, [clearFillSoon]);
+
+  const runExport = async (id, initialMsg, runner) => {
     if (busy) return;
+    clearFillSoon(0);
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    let completed = false;
     try {
       setBusy(true);
+      setExportFill({ id, progress: 0.03, fading: false });
       setStatus(initialMsg);
-      const summary = await runner(controller.signal);
+      const handleProgress = (msg, ratio) => {
+        setStatus(msg);
+        if (typeof ratio === 'number') {
+          setExportFill({ id, progress: Math.max(0.03, Math.min(1, ratio)), fading: false });
+        }
+      };
+      const summary = await runner(controller.signal, handleProgress);
+      completed = true;
+      setExportFill({ id, progress: 1, fading: false });
       setStatus(summary);
+      clearFillSoon(140);
     } catch (e) {
+      clearFillSoon(0);
       if (e && e.name === 'AbortError') {
         setStatus('Export cancelled');
       } else {
@@ -363,6 +413,7 @@ export default function PosterMode({
       }
     } finally {
       abortControllerRef.current = null;
+      if (!completed) clearFillSoon(0);
       setBusy(false);
     }
   };
@@ -374,64 +425,93 @@ export default function PosterMode({
   };
 
   const handleExportVideo = () =>
-    runExport(`Recording ${exportFps} fps…`, async (signal) => {
+    runExport('vid', `Recording ${currentDims.width}×${currentDims.height} @ ${exportFps} fps…`, async (signal, onProgress) => {
       const pData = posterDataRef.current;
-      const res = await engine.exportVideo(pData, paletteIndex, flowerType, (msg) => setStatus(msg), signal, exportFps);
-      return `Saved ${res.ext.toUpperCase()} · ${res.N} frames · ${exportFps} fps`;
+      const res = await engine.exportVideo(pData, paletteIndex, flowerType, onProgress, signal, exportFps, resolutionScale);
+      return `Saved ${res.ext.toUpperCase()} · ${res.width}×${res.height} · ${res.N} frames · ${exportFps} fps`;
     });
 
   const handleExportGif = () =>
-    runExport(`Rendering GIF (${Math.min(30, exportFps)} fps)…`, async (signal) => {
+    runExport('gif', `Rendering GIF (${gifDims.width}×${gifDims.height} · ${Math.min(30, exportFps)} fps)…`, async (signal, onProgress) => {
       const pData = posterDataRef.current;
       const gifFps = Math.min(30, exportFps);
-      const blob = await engine.exportGif(pData, paletteIndex, flowerType, (msg) => setStatus(msg), signal, gifFps);
+      const blob = await engine.exportGif(pData, paletteIndex, flowerType, onProgress, signal, gifFps, resolutionScale);
       const sizeMB = (blob.size / 1048576).toFixed(1);
-      return `Saved GIF · ${Math.round((currentPreset.T / 1000) * gifFps)} frames · ${gifFps} fps · ${sizeMB} MB`;
+      return `Saved GIF · ${gifDims.width}×${gifDims.height} · ${Math.round((currentPreset.T / 1000) * gifFps)} frames · ${gifFps} fps · ${sizeMB} MB`;
     });
 
   const handleExportFrames = () =>
-    runExport(`Rendering ${exportFps} fps frames…`, async (signal) => {
+    runExport('frames', `Rendering ${currentDims.width}×${currentDims.height} @ ${exportFps} fps…`, async (signal, onProgress) => {
       const pData = posterDataRef.current;
-      const res = await engine.exportFrames(pData, paletteIndex, flowerType, (msg) => setStatus(msg), signal, exportFps);
+      const res = await engine.exportFrames(pData, paletteIndex, flowerType, onProgress, signal, exportFps, resolutionScale);
       const count = typeof res === 'object' ? res.N : res;
-      return `Saved ${count} PNG frames · ${exportFps} fps`;
+      return `Saved ${count} PNG frames · ${res.width}×${res.height} · ${exportFps} fps`;
     });
 
   const handleExportPNG = () => {
+    const pData = posterDataRef.current;
+    if (pData && typeof document !== 'undefined') {
+      const { scale, width, height } = getExportDimensions(pData, resolutionScale);
+      const offscreen = document.createElement('canvas');
+      offscreen.width = width;
+      offscreen.height = height;
+      const offCtx = offscreen.getContext('2d');
+      if (offCtx) {
+        // Native vector render at exact target resolution so high-res exports never upscale/pixelate
+        engine.posterDraw(offCtx, elapsedRef.current, pData, paletteIndex, flowerType, null, null, scale);
+        engine.savePNG(
+          offscreen,
+          `poster-${presetId}-${ratioId.replace(':', 'x')}-${resTag}.png`
+        );
+        flashQuickFill('png');
+        setStatus(`Saved PNG · ${width}×${height} (${resTag})`);
+        return;
+      }
+    }
     const cv = canvasRef.current;
     if (cv) {
-      if (resolutionScale === 1) {
-        engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}.png`);
-      } else {
-        const offscreen = document.createElement('canvas');
-        offscreen.width = Math.round(cv.width * resolutionScale);
-        offscreen.height = Math.round(cv.height * resolutionScale);
-        const offCtx = offscreen.getContext('2d');
-        if (offCtx) {
-          offCtx.imageSmoothingEnabled = true;
-          offCtx.imageSmoothingQuality = 'high';
-          offCtx.drawImage(cv, 0, 0, offscreen.width, offscreen.height);
-          engine.savePNG(offscreen, `poster-${presetId}-${ratioId.replace(':', 'x')}@${resolutionScale}x.png`);
-        } else {
-          engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}.png`);
-        }
-      }
-      setStatus(`Saved PNG snapshot (${resolutionScale}x)`);
+      engine.savePNG(cv, `poster-${presetId}-${ratioId.replace(':', 'x')}-${resTag}.png`);
+      flashQuickFill('png');
+      setStatus(`Saved PNG snapshot (${resTag})`);
     }
   };
 
   const handleExportSVG = () => {
     const pData = posterDataRef.current;
     if (pData) {
+      const { scale, width, height } = getExportDimensions(pData, resolutionScale);
       engine.savePosterSVG(
         pData,
         elapsedRef.current,
         paletteIndex,
         flowerType,
-        `poster-${presetId}-${ratioId.replace(':', 'x')}.svg`
+        `poster-${presetId}-${ratioId.replace(':', 'x')}-${resTag}.svg`,
+        scale
       );
-      setStatus('Saved SVG snapshot');
+      flashQuickFill('svg');
+      setStatus(`Saved SVG · ${width}×${height} (${resTag})`);
     }
+  };
+
+  const renderExportContent = (id, idleLabel, activeLabel = idleLabel) => {
+    const isActive = exportFill.id === id;
+    const pct = Math.round(exportFill.progress * 100);
+    const offsetPct = ((exportFill.progress - 1) * 100).toFixed(2);
+    const barClass = `export-fill-bar${id === 'png' || id === 'svg' ? ' is-quick' : ''}${exportFill.fading ? ' is-fading' : ''}`;
+    return (
+      <>
+        {isActive && (
+          <span
+            className={barClass}
+            style={{ transform: `translate3d(${offsetPct}%, 0, 0)` }}
+            aria-hidden="true"
+          />
+        )}
+        <span className="export-btn-label">
+          {isActive ? activeLabel(pct) : idleLabel}
+        </span>
+      </>
+    );
   };
 
   const charCount = text.replace(/\r/g, '').length;
@@ -745,29 +825,26 @@ export default function PosterMode({
         {/* Export Actions & Downloadable Resolution / FPS */}
         <div className="sec exp">
           <div className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Export · {currentRatio.w * resolutionScale} × {currentRatio.h * resolutionScale}</span>
+            <span>Export · {currentDims.width} × {currentDims.height}</span>
             <span style={{ fontSize: '11px', opacity: 0.75, fontWeight: 500 }}>{exportFps} FPS</span>
           </div>
 
-          {/* Resolution Selector (1x, 2x, 3x) */}
+          {/* Resolution Selector (720, 1080, 1440) */}
           <div style={{ marginBottom: '8px' }}>
             <div className="sub" style={{ marginBottom: '6px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Resolution
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-              {[
-                { scale: 1, label: '1x', sub: `${currentRatio.w} × ${currentRatio.h}` },
-                { scale: 2, label: '2x', sub: `${currentRatio.w * 2} × ${currentRatio.h * 2}` },
-                { scale: 3, label: '3x', sub: `${currentRatio.w * 3} × ${currentRatio.h * 3}` },
-              ].map((r) => {
-                const selected = resolutionScale === r.scale;
+              {['720', '1080', '1440'].map((resId) => {
+                const dims = getExportDimensions({ PW: currentRatio.w, PH: currentRatio.h }, resId);
+                const selected = resolutionScale === resId;
                 return (
                   <button
-                    key={r.scale}
+                    key={resId}
                     type="button"
                     aria-pressed={selected}
                     className={`preset ${selected ? 'selected' : ''}`}
-                    onClick={() => setResolutionScale(r.scale)}
+                    onClick={() => setResolutionScale(resId)}
                     style={{
                       padding: '7px 4px',
                       display: 'flex',
@@ -778,8 +855,8 @@ export default function PosterMode({
                       borderRadius: '10px',
                     }}
                   >
-                    <span style={{ fontSize: '13px', fontWeight: 600 }}>{r.label}</span>
-                    <small style={{ fontSize: '10px' }}>{r.sub}</small>
+                    <span style={{ fontSize: '13px', fontWeight: 600 }}>{resId}</span>
+                    <small style={{ fontSize: '10px', whiteSpace: 'nowrap' }}>{`${dims.width} × ${dims.height}`}</small>
                   </button>
                 );
               })}
@@ -823,21 +900,62 @@ export default function PosterMode({
             </div>
           </div>
 
-          <button type="button" id="vid" onClick={handleExportVideo} disabled={busy}>
-            {busy ? 'Exporting…' : `Export MP4 / WebM loop (${exportFps} fps)`}
+          <button
+            type="button"
+            id="vid"
+            className={exportFill.id === 'vid' ? 'export-btn-active' : undefined}
+            data-export-progress={exportFill.id === 'vid' ? Math.round(exportFill.progress * 100) : undefined}
+            onClick={handleExportVideo}
+            disabled={busy}
+          >
+            {renderExportContent('vid', `Export MP4 / WebM loop (${exportFps} fps)`, (pct) => `Exporting · ${pct}%`)}
           </button>
-          <button type="button" id="gifbtn" onClick={handleExportGif} disabled={busy}>
-            {`GIF loop · ${Math.round(currentRatio.w / 2)} × ${Math.round(currentRatio.h / 2)} (${Math.min(30, exportFps)} fps)`}
+          <button
+            type="button"
+            id="gifbtn"
+            className={exportFill.id === 'gif' ? 'export-btn-active' : undefined}
+            data-export-progress={exportFill.id === 'gif' ? Math.round(exportFill.progress * 100) : undefined}
+            onClick={handleExportGif}
+            disabled={busy}
+          >
+            {renderExportContent(
+              'gif',
+              `GIF loop · ${gifDims.width} × ${gifDims.height} (${Math.min(30, exportFps)} fps)`,
+              (pct) => `Encoding GIF · ${pct}%`
+            )}
           </button>
-          <button type="button" id="frames" onClick={handleExportFrames} disabled={busy}>
-            {`PNG frames (.zip · ${exportFps} fps)`}
+          <button
+            type="button"
+            id="frames"
+            className={exportFill.id === 'frames' ? 'export-btn-active' : undefined}
+            data-export-progress={exportFill.id === 'frames' ? Math.round(exportFill.progress * 100) : undefined}
+            onClick={handleExportFrames}
+            disabled={busy}
+          >
+            {renderExportContent(
+              'frames',
+              `PNG frames (.zip · ${exportFps} fps)`,
+              (pct) => `Rendering PNGs · ${pct}%`
+            )}
           </button>
           <div className="grid2">
-            <button type="button" className="ghost" onClick={handleExportPNG} disabled={busy}>
-              PNG frame ({resolutionScale}x)
+            <button
+              type="button"
+              className={`ghost${exportFill.id === 'png' ? ' export-btn-active' : ''}`}
+              data-export-progress={exportFill.id === 'png' ? Math.round(exportFill.progress * 100) : undefined}
+              onClick={handleExportPNG}
+              disabled={busy}
+            >
+              {renderExportContent('png', `PNG frame (${resTag})`, () => `PNG frame (${resTag})`)}
             </button>
-            <button type="button" className="ghost" onClick={handleExportSVG} disabled={busy}>
-              SVG frame
+            <button
+              type="button"
+              className={`ghost${exportFill.id === 'svg' ? ' export-btn-active' : ''}`}
+              data-export-progress={exportFill.id === 'svg' ? Math.round(exportFill.progress * 100) : undefined}
+              onClick={handleExportSVG}
+              disabled={busy}
+            >
+              {renderExportContent('svg', 'SVG frame', () => 'SVG frame')}
             </button>
           </div>
           {busy && (

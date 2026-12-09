@@ -1311,12 +1311,13 @@ export class GardenEngine {
     this.particles.update(dt, P.PW, P.PH, this.settings.weather);
   }
 
-  posterDraw(g, t, P, paletteIndex, flowerType, customParticles = null, simTimeSec = null) {
+  posterDraw(g, t, P, paletteIndex, flowerType, customParticles = null, simTimeSec = null, resolutionScale = 1) {
     if (!P) return;
     const PW = P.PW;
     const PH = P.PH;
+    const sc = Math.max(0.25, Math.min(4, Number(resolutionScale) || 1));
     const pc = this.getPalette(paletteIndex);
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(sc, 0, 0, sc, 0, 0);
 
     g.save();
     g.beginPath();
@@ -1325,7 +1326,7 @@ export class GardenEngine {
 
     this.paintBackdrop(g, PW, PH, pc, P.letters, P.S, t, 0);
 
-    this.currentDpr = 1;
+    this.currentDpr = sc;
     const B = createCanvasBackend(g, this.shadowSprite, this.getFontFamily());
     const { tt, st, skip } = this.buildPosterState(t, P, pc, B);
     if (skip) {
@@ -1398,12 +1399,15 @@ export class GardenEngine {
     });
   }
 
-  savePosterSVG(P, t, paletteIndex, flowerType, filename = 'poster.svg') {
+  savePosterSVG(P, t, paletteIndex, flowerType, filename = 'poster.svg', scale = 1) {
     if (!P) return;
     const pc = this.getPalette(paletteIndex);
+    const sc = Math.max(0.25, Math.min(4, Number(scale) || 1));
     return exportSVGDocument({
       width: P.PW,
       height: P.PH,
+      outputWidth: Math.round(P.PW * sc),
+      outputHeight: Math.round(P.PH * sc),
       palette: pc,
       letters: P.letters,
       filename,
@@ -1421,15 +1425,15 @@ export class GardenEngine {
     });
   }
 
-  async exportGif(P, paletteIndex, flowerType, onProgress, signal, fps = 20) {
-    return exportGifLoop(this, P, paletteIndex, flowerType, onProgress, signal, fps);
+  async exportGif(P, paletteIndex, flowerType, onProgress, signal, fps = 20, scale = 1) {
+    return exportGifLoop(this, P, paletteIndex, flowerType, onProgress, signal, fps, scale);
   }
 
-  async exportFrames(P, paletteIndex, flowerType, onProgress, signal, fps = 30) {
-    return exportPngFramesZip(this, P, paletteIndex, flowerType, onProgress, signal, fps);
+  async exportFrames(P, paletteIndex, flowerType, onProgress, signal, fps = 30, scale = 1) {
+    return exportPngFramesZip(this, P, paletteIndex, flowerType, onProgress, signal, fps, scale);
   }
 
-  async exportVideo(P, paletteIndex, flowerType, onProgress, signal, fps = 30) {
-    return exportVideoLoop(this, P, paletteIndex, flowerType, onProgress, signal, fps);
+  async exportVideo(P, paletteIndex, flowerType, onProgress, signal, fps = 30, scale = 1) {
+    return exportVideoLoop(this, P, paletteIndex, flowerType, onProgress, signal, fps, scale);
   }
 }

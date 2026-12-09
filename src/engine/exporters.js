@@ -1,8 +1,10 @@
 import { PAL, FONT_OPTIONS } from './constants.js';
 import { tracePath } from './utils.js';
+import { buildMp4File } from './mp4Muxer.js';
 
-/** Trigger a browser download for a Blob. */
+/** Trigger a browser download for a non-empty Blob. */
 export function downloadBlob(blob, name) {
+  if (!blob || blob.size === 0) return;
   if (typeof document === 'undefined' || !document.createElement) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -10,7 +12,63 @@ export function downloadBlob(blob, name) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/** Normalize per-frame export progress into (statusMessage, 0..1 ratio) for synced UI fills. */
+export function reportFrameProgress(onProgress, verb, frameIndex, totalFrames, extra = '') {
+  if (!onProgress) return 0;
+  const total = Math.max(1, Number(totalFrames) || 1);
+  const current = Math.max(0, Math.min(total, (Number(frameIndex) || 0) + 1));
+  const ratio = current / total;
+  const pct = Math.round(ratio * 100);
+  const suffix = extra ? ` ${extra}` : '';
+  onProgress(`${verb} ${pct}%${suffix}`, ratio);
+  return ratio;
+}
+
+const RESOLUTION_LONG_EDGE = {
+  720: 720,
+  1080: 1080,
+  1440: 1440,
+};
+
+const GIF_LONG_EDGE = {
+  720: 480,
+  1080: 540,
+  1440: 720,
+};
+
+function resolveEdgeTarget(resolution, table) {
+  if (typeof resolution === 'number' && !table[resolution]) {
+    return null;
+  }
+  const key = String(resolution || '1080');
+  return table[key] || table[1080];
+}
+
+/** Compute exact even integer pixel dimensions for Poster exports given a resolution ('720'|'1080'|'1440') or numeric scale. */
+export function getExportDimensions(P, resolution = '1080') {
+  const targetEdge = resolveEdgeTarget(resolution, RESOLUTION_LONG_EDGE);
+  const sc = targetEdge ? targetEdge / Math.max(P.PW, P.PH) : Math.max(0.25, Math.min(4, Number(resolution) || 1));
+  return {
+    scale: sc,
+    width: Math.max(2, Math.round(P.PW * sc) & ~1),
+    height: Math.max(2, Math.round(P.PH * sc) & ~1),
+  };
+}
+
+/** Map selected Poster resolution ('720', '1080', '1440') to smooth, crisp GIF pixel dimensions. */
+export function getGifExportDimensions(P, resolution = '1080') {
+  const targetEdge = resolveEdgeTarget(resolution, GIF_LONG_EDGE);
+  const gifScale = targetEdge
+    ? targetEdge / Math.max(P.PW, P.PH)
+    : Math.max(0.25, Math.min(1, Number(resolution) || 0.5));
+  return {
+    scale: gifScale,
+    width: Math.max(2, Math.round(P.PW * gifScale) & ~1),
+    height: Math.max(2, Math.round(P.PH * gifScale) & ~1),
+  };
 }
 
 /** Save a canvas snapshot as PNG. */
@@ -22,6 +80,8 @@ export function saveCanvasPNG(canvas, filename = 'garden.png') {
 export function exportSVGDocument({
   width,
   height,
+  outputWidth = width,
+  outputHeight = height,
   palette,
   letters,
   renderToBackend,
@@ -99,7 +159,7 @@ export function exportSVGDocument({
     bgFill = 'url(#vignette-backdrop)';
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="0 0 ${n(width)} ${n(height)}"><defs><style>@import url('${fontImportUrl}');</style><filter id="botanical-depth-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>${bgDef}</defs><rect width="100%" height="100%" fill="${bgFill}"/>${parts.join('')}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${n(outputWidth)}" height="${n(outputHeight)}" viewBox="0 0 ${n(width)} ${n(height)}"><defs><style>@import url('${fontImportUrl}');</style><filter id="botanical-depth-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>${bgDef}</defs><rect width="100%" height="100%" fill="${bgFill}"/>${parts.join('')}</svg>`;
   downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), filename);
   return svg;
 }
@@ -254,18 +314,12 @@ function checkAborted(signal) {
   }
 }
 
-/** Encode an animated GIF loop at half poster resolution (default 20 fps, capped at 30). */
-export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 20) {
-  const GW = Math.round(P.PW / 2);
-  const GH = Math.round(P.PH / 2);
+/** Encode an animated GIF loop at resolution-matched scale directly via vector transform. */
+export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 20, scale = 1) {
+  const { scale: gifScale, width: GW, height: GH } = getGifExportDimensions(P, scale);
   const FPS = Math.min(30, Math.max(10, Number(fps) || 20));
   const N = Math.round((P.T / 1000) * FPS);
-  const delay = Math.round(100 / FPS);
-
-  const src = document.createElement('canvas');
-  src.width = P.PW;
-  src.height = P.PH;
-  const sg = src.getContext('2d');
+  const delay = Math.max(2, Math.round(100 / FPS));
 
   const dst = document.createElement('canvas');
   dst.width = GW;
@@ -314,8 +368,7 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
   for (let f = 0; f < N; f++) {
     checkAborted(signal);
     if (f > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
-    engine.posterDraw(sg, (f * 1000) / FPS, P, paletteIndex, flowerType, ps, f / FPS);
-    dg.drawImage(src, 0, 0, GW, GH);
+    engine.posterDraw(dg, (f * 1000) / FPS, P, paletteIndex, flowerType, ps, f / FPS, gifScale);
     const d = dg.getImageData(0, 0, GW, GH).data;
     let lk = -1;
     let lv = 0;
@@ -325,6 +378,7 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
         let v = cache.get(key);
         if (v === undefined) {
           v = near(d[i], d[i + 1], d[i + 2]);
+          if (cache.size > 40000) cache.clear();
           cache.set(key, v);
         }
         lk = key;
@@ -342,8 +396,8 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
     out.push(0);
     parts.push(new Uint8Array(out));
 
-    if (f % 3 === 0 && onProgress) {
-      onProgress(`Encoding GIF ${Math.round((f / N) * 100)}%`);
+    if (onProgress && (f % 2 === 0 || f === N - 1)) {
+      reportFrameProgress(onProgress, 'Encoding GIF', f, N);
       await new Promise((r) => setTimeout(r, 0));
     }
   }
@@ -351,16 +405,17 @@ export async function exportGifLoop(engine, P, paletteIndex, flowerType, onProgr
   checkAborted(signal);
   parts.push(new Uint8Array([0x3B]));
   const blob = new Blob(parts, { type: 'image/gif' });
-  downloadBlob(blob, `garden-${P.preset}-${FPS}fps.gif`);
+  downloadBlob(blob, `garden-${P.preset}-${GW}x${GH}-${FPS}fps.gif`);
   return blob;
 }
 
-/** Export a sequence of PNG frames at specified FPS packed into a ZIP archive. */
-export async function exportPngFramesZip(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 30) {
+/** Export a sequence of PNG frames at selected resolution & FPS packed into a ZIP archive. */
+export async function exportPngFramesZip(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 30, scale = 1) {
   const FPS = Math.max(1, Math.min(120, Number(fps) || 30));
+  const { scale: sc, width, height } = getExportDimensions(P, scale);
   const c = document.createElement('canvas');
-  c.width = P.PW;
-  c.height = P.PH;
+  c.width = width;
+  c.height = height;
   const g = c.getContext('2d');
   const N = Math.round((P.T / 1000) * FPS);
   const weather = engine.settings?.weather || 'petals';
@@ -372,74 +427,309 @@ export async function exportPngFramesZip(engine, P, paletteIndex, flowerType, on
   for (let i = 0; i < N; i++) {
     checkAborted(signal);
     if (i > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
-    engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType, ps, i / FPS);
+    engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType, ps, i / FPS, sc);
     const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+    if (!b) throw new Error(`PNG frame ${i + 1} failed to encode at ${width}×${height}`);
     files.push({
       name: `frame_${String(i + 1).padStart(4, '0')}.png`,
       data: new Uint8Array(await b.arrayBuffer()),
     });
-    if (i % 10 === 0 && onProgress) {
-      onProgress(`Rendering ${Math.round((i / N) * 100)}% (${i + 1}/${N})`);
+    reportFrameProgress(onProgress, 'Rendering', i, N, `(${i + 1}/${N})`);
+    if (i % 10 === 0 || i === N - 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
   checkAborted(signal);
   const zipBlob = buildZip(files);
-  downloadBlob(zipBlob, `garden-${P.preset}-frames-${FPS}fps.zip`);
-  return { N, fps: FPS };
+  downloadBlob(zipBlob, `garden-${P.preset}-frames-${width}x${height}-${FPS}fps.zip`);
+  return { N, fps: FPS, width, height };
 }
 
-/** Record an MP4 or WebM video loop at specified FPS via MediaRecorder. */
-export async function exportVideoLoop(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 30) {
-  const FPS = Math.max(1, Math.min(120, Number(fps) || 30));
-  const vmime = typeof MediaRecorder !== 'undefined'
-    ? ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m))
-    : null;
-  if (!vmime) throw new Error('Video recording not supported in this browser');
+/** Order MediaRecorder MIME types for smooth high-FPS / high-res playback without low-profile Baseline chokes. */
+export function getVideoCodecCandidates(width, height, isSupported = (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) {
+  const highRes = Math.max(width, height) > 1080;
+  const order = highRes
+    ? [
+        'video/webm;codecs=vp9',
+        'video/mp4;codecs=avc1.640033',
+        'video/mp4;codecs=vp09.00.51.08',
+        'video/webm;codecs=vp8',
+        'video/webm',
+        'video/mp4',
+      ]
+    : [
+        'video/mp4;codecs=avc1.4D402A',
+        'video/mp4;codecs=avc1.640028',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+        'video/mp4;codecs=avc1.42E01E',
+      ];
+  return order.filter((m) => isSupported(m));
+}
 
+async function waitUntilDeadline(targetMs) {
+  const rem = targetMs - performance.now();
+  if (rem <= 1) return false;
+  if (rem > 18) {
+    await new Promise((r) => setTimeout(r, Math.floor(rem - 12)));
+  }
+  while (performance.now() < targetMs - 1) {
+    if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+      await new Promise((r) => requestAnimationFrame(r));
+    } else {
+      const left = Math.max(1, Math.floor(targetMs - performance.now()));
+      await new Promise((r) => setTimeout(r, Math.min(left, 16)));
+    }
+  }
+  return true;
+}
+
+async function recordCanvasWithCodec(engine, P, paletteIndex, flowerType, onProgress, signal, fps, scale, width, height, vmime) {
   const c = document.createElement('canvas');
-  c.width = P.PW;
-  c.height = P.PH;
+  c.width = width;
+  c.height = height;
   const g = c.getContext('2d');
-  const stream = c.captureStream(FPS);
+  // Use manual captureStream(0) + requestFrame() paced to fixed deadlines for smooth CFR-like timestamps
+  const stream = c.captureStream(0);
   const track = stream.getVideoTracks()[0];
-  const rec = new MediaRecorder(stream, { mimeType: vmime, videoBitsPerSecond: 14e6 });
+  const canRequestFrame = !!(track && typeof track.requestFrame === 'function');
+  const recStream = canRequestFrame ? stream : c.captureStream(fps);
+  const recTrack = recStream.getVideoTracks()[0];
+  const videoBitsPerSecond = calcVideoBitrate(width, height, fps);
+  const rec = new MediaRecorder(recStream, {
+    mimeType: vmime,
+    videoBitsPerSecond,
+  });
   const chunks = [];
+  let recError = null;
   rec.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+  rec.onerror = (e) => {
+    recError = e?.error || new Error('MediaRecorder encoding failed');
+  };
   const done = new Promise((r) => { rec.onstop = r; });
 
   const weather = engine.settings?.weather || 'petals';
   const ps = weather !== 'off' && engine.particles ? engine.particles.cloneState() : null;
-  const stepMs = 1000 / FPS;
+  const stepMs = 1000 / fps;
   const stepScale = stepMs / 16.6667;
-  engine.posterDraw(g, 0, P, paletteIndex, flowerType, ps, 0);
-  rec.start();
-  const N = Math.round((P.T / 1000) * FPS);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const t0 = performance.now();
+  engine.posterDraw(g, 0, P, paletteIndex, flowerType, ps, 0, scale);
+  rec.start(1000);
+  if (recTrack && recTrack.requestFrame) recTrack.requestFrame();
+  const startTs = performance.now();
+  let lastFrameTs = startTs;
+  const N = Math.round((P.T / 1000) * fps);
+  let lastUiTs = startTs;
+  reportFrameProgress(onProgress, 'Recording', 0, N, `(1/${N})`);
 
   try {
-    for (let i = 0; i < N; i++) {
+    for (let i = 1; i < N; i++) {
       checkAborted(signal);
-      if (i > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
-      engine.posterDraw(g, (i * 1000) / FPS, P, paletteIndex, flowerType, ps, i / FPS);
-      if (track && track.requestFrame) track.requestFrame();
-      if (i % 15 === 0 && onProgress) onProgress(`Recording ${Math.round((i / N) * 100)}% (${i + 1}/${N})`);
-      const target = t0 + ((i + 1) * 1000) / FPS;
-      await wait(Math.max(0, target - performance.now()));
+      if (recError) throw recError;
+      if (ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
+      engine.posterDraw(g, i * stepMs, P, paletteIndex, flowerType, ps, i / fps, scale);
+
+      // Guarantee minimum spacing since lastFrameTs so MediaRecorder never drops catch-up frames
+      const nextTarget = Math.max(startTs + i * stepMs, lastFrameTs + stepMs * 0.9);
+      const slept = await waitUntilDeadline(nextTarget);
+      if (!slept && (i & 3) === 0) {
+        // Yield briefly on slow frames so MediaRecorder flushes chunks without sleeping a full frame interval
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      checkAborted(signal);
+      if (recError) throw recError;
+
+      if (recTrack && recTrack.requestFrame) recTrack.requestFrame();
+      lastFrameTs = performance.now();
+      const now = lastFrameTs;
+      if (i === N - 1 || now - lastUiTs >= 65) {
+        lastUiTs = now;
+        reportFrameProgress(onProgress, 'Recording', i, N, `(${i + 1}/${N})`);
+      }
     }
+    await waitUntilDeadline(lastFrameTs + stepMs);
+    if (rec.state === 'recording' && typeof rec.requestData === 'function') {
+      rec.requestData();
+    }
+    await new Promise((r) => setTimeout(r, 250));
   } catch (err) {
     if (rec.state !== 'inactive') rec.stop();
     await done;
+    recStream.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => t.stop());
     throw err;
   }
 
-  rec.stop();
+  if (rec.state !== 'inactive') rec.stop();
   await done;
+  recStream.getTracks().forEach((t) => t.stop());
+  stream.getTracks().forEach((t) => t.stop());
   checkAborted(signal);
-  const ext = vmime.includes('mp4') ? 'mp4' : 'webm';
+  if (recError) throw recError;
+
   const blob = new Blob(chunks, { type: vmime.split(';')[0] });
-  downloadBlob(blob, `garden-${P.preset}-${FPS}fps.${ext}`);
-  return { ext, N, fps: FPS };
+  if (blob.size < 256) {
+    throw new Error(`Encoder ${vmime} returned empty output at ${width}×${height}`);
+  }
+  return { blob, N };
+}
+
+function calcVideoBitrate(width, height, fps) {
+  const pixelScale = (width * height) / (1080 * 1080);
+  return Math.min(20e6, Math.max(5e6, Math.round(8e6 * pixelScale * (fps >= 48 ? 1.25 : 1))));
+}
+
+/** Encode exact CFR MP4 offline via WebCodecs so slow renders never cause choppy timestamps. */
+async function encodeVideoWithWebCodecs(engine, P, paletteIndex, flowerType, onProgress, signal, fps, scale, width, height) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+    return null;
+  }
+
+  const bitrate = calcVideoBitrate(width, height, fps);
+  const codecs = ['avc1.4D4033', 'avc1.640033', 'avc1.42E033', 'avc1.4D402A', 'avc1.42E028'];
+  let activeConfig = null;
+  for (const codec of codecs) {
+    const candidate = {
+      codec,
+      width,
+      height,
+      framerate: fps,
+      bitrate,
+      avc: { format: 'avc' },
+      latencyMode: 'realtime',
+    };
+    try {
+      const support = await VideoEncoder.isConfigSupported(candidate);
+      if (support && support.supported) {
+        activeConfig = support.config || candidate;
+        break;
+      }
+    } catch {
+      // Try next H.264 profile/level
+    }
+  }
+  if (!activeConfig) return null;
+
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d');
+
+  const chunks = [];
+  let avcConfig = null;
+  let encError = null;
+
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      if (meta?.decoderConfig?.description && !avcConfig) {
+        const desc = meta.decoderConfig.description;
+        avcConfig = desc instanceof Uint8Array ? new Uint8Array(desc) : new Uint8Array(desc);
+      }
+      const buf = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(buf);
+      chunks.push({ data: buf, isKey: chunk.type === 'key' });
+    },
+    error: (err) => {
+      encError = err || new Error('VideoEncoder failed');
+    },
+  });
+
+  const N = Math.round((P.T / 1000) * fps);
+  const weather = engine.settings?.weather || 'petals';
+  const ps = weather !== 'off' && engine.particles ? engine.particles.cloneState() : null;
+  const stepMs = 1000 / fps;
+  const stepScale = stepMs / 16.6667;
+  const frameDurationUs = Math.round(1e6 / fps);
+  const keyInterval = Math.max(15, Math.round(fps));
+  let lastUiTs = 0;
+
+  try {
+    encoder.configure(activeConfig);
+    for (let i = 0; i < N; i++) {
+      checkAborted(signal);
+      if (encError) throw encError;
+      if (i > 0 && ps) ps.update(stepMs, P.PW, P.PH, weather, stepScale);
+      engine.posterDraw(g, i * stepMs, P, paletteIndex, flowerType, ps, i / fps, scale);
+
+      while (encoder.encodeQueueSize > 3) {
+        checkAborted(signal);
+        if (encError) throw encError;
+        await new Promise((r) => setTimeout(r, 4));
+      }
+
+      const frame = new VideoFrame(c, {
+        timestamp: i * frameDurationUs,
+        duration: frameDurationUs,
+      });
+      encoder.encode(frame, { keyFrame: i === 0 || i % keyInterval === 0 });
+      frame.close();
+
+      const now = performance.now();
+      if (i === 0 || i === N - 1 || now - lastUiTs >= 45) {
+        lastUiTs = now;
+        reportFrameProgress(onProgress, 'Encoding MP4', i, N, `(${i + 1}/${N})`);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    await encoder.flush();
+    checkAborted(signal);
+    if (encError) throw encError;
+    const blob = buildMp4File({ width, height, fps, chunks, avcConfig });
+    return { blob, N };
+  } finally {
+    if (encoder.state !== 'closed') {
+      try { encoder.close(); } catch {}
+    }
+  }
+}
+
+/** Record an MP4 or WebM video loop at selected resolution & FPS (WebCodecs CFR first, MediaRecorder fallback). */
+export async function exportVideoLoop(engine, P, paletteIndex, flowerType, onProgress, signal, fps = 30, scale = 1) {
+  const FPS = Math.max(1, Math.min(120, Number(fps) || 30));
+  const dims = getExportDimensions(P, scale);
+  // YUV420 hardware/software video encoders require even dimensions
+  const width = Math.max(2, dims.width & ~1);
+  const height = Math.max(2, dims.height & ~1);
+
+  try {
+    const fast = await encodeVideoWithWebCodecs(
+      engine, P, paletteIndex, flowerType, onProgress, signal, FPS, dims.scale, width, height
+    );
+    if (fast) {
+      downloadBlob(fast.blob, `garden-${P.preset}-${width}x${height}-${FPS}fps.mp4`);
+      return { ext: 'mp4', N: fast.N, fps: FPS, width, height };
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw err;
+    // Fall back cleanly to MediaRecorder if WebCodecs rejects a profile
+  }
+
+  const candidates = getVideoCodecCandidates(width, height);
+  if (candidates.length === 0) {
+    throw new Error('Video recording not supported in this browser');
+  }
+
+  let lastErr = null;
+  for (const vmime of candidates) {
+    checkAborted(signal);
+    if (lastErr && onProgress) {
+      onProgress(`Retrying encoder (${vmime.split(';')[0]})…`, 0);
+    }
+    try {
+      const { blob, N } = await recordCanvasWithCodec(
+        engine, P, paletteIndex, flowerType, onProgress, signal, FPS, dims.scale, width, height, vmime
+      );
+      const ext = vmime.includes('mp4') ? 'mp4' : 'webm';
+      downloadBlob(blob, `garden-${P.preset}-${width}x${height}-${FPS}fps.${ext}`);
+      return { ext, N, fps: FPS, width, height };
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+      lastErr = err;
+    }
+  }
+
+  throw lastErr || new Error(`Could not encode video at ${width}×${height}`);
 }

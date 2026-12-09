@@ -15,7 +15,17 @@ import {
 } from '../src/engine/constants.js';
 import { shadeColor, isLight, rng, jit } from '../src/engine/utils.js';
 import { layoutCore } from '../src/engine/layout.js';
-import { buildZip, gifPalette, lzw, exportSVGDocument } from '../src/engine/exporters.js';
+import {
+  buildZip,
+  gifPalette,
+  lzw,
+  exportSVGDocument,
+  getExportDimensions,
+  getGifExportDimensions,
+  getVideoCodecCandidates,
+  reportFrameProgress,
+} from '../src/engine/exporters.js';
+import { buildMp4File } from '../src/engine/mp4Muxer.js';
 import { createFlowerAnimator } from '../src/engine/flowers.js';
 import { GardenEngine } from '../src/engine/gardenEngine.js';
 import { sound } from '../src/engine/audioEngine.js';
@@ -408,7 +418,7 @@ test('Temporary sessionStorage persistence saves and restores Settings, Poster, 
     ratioId: '1:1',
     presetId: 'breathe',
     exportFps: 30,
-    resolutionScale: 1,
+    resolutionScale: '1080',
     paused: false,
   });
 
@@ -419,12 +429,12 @@ test('Temporary sessionStorage persistence saves and restores Settings, Poster, 
     butterflies: false,
   });
 
-  saveSessionPosterState({ ratioId: '16:9', presetId: 'wind', exportFps: 60, resolutionScale: 3, paused: true }, mockStorage);
+  saveSessionPosterState({ ratioId: '16:9', presetId: 'wind', exportFps: 60, resolutionScale: '1440', paused: true }, mockStorage);
   assert.deepEqual(loadSessionPosterState(mockStorage), {
     ratioId: '16:9',
     presetId: 'wind',
     exportFps: 60,
-    resolutionScale: 3,
+    resolutionScale: '1440',
     paused: true,
   });
 
@@ -534,4 +544,128 @@ test('Poster Atmosphere shares ParticleSystem animation and exports into SVG and
   // gifPalette includes warm firefly glow colors when weather is fireflies
   const palFirefly = gifPalette(0, null, 'fireflies');
   assert.ok(palFirefly.some(([r, g, b]) => r === 255 && g === 245 && b === 170));
+});
+
+test('Poster exports scale vector resolution cleanly across 720, 1080, and 1440 without stretching', () => {
+  const engine = new GardenEngine();
+  const poster = engine.buildPoster('Bloom', 42, 'breathe', '1:1');
+  const poster16x9 = engine.buildPoster('Bloom', 42, 'breathe', '16:9');
+
+  assert.deepEqual(getExportDimensions(poster, '720'), { scale: 720 / 1080, width: 720, height: 720 });
+  assert.deepEqual(getExportDimensions(poster, '1080'), { scale: 1, width: 1080, height: 1080 });
+  assert.equal(getExportDimensions(poster, '1440').width, 1440);
+  assert.equal(getExportDimensions(poster, '1440').height, 1440);
+
+  assert.equal(getExportDimensions(poster16x9, '720').width, 720);
+  assert.equal(getExportDimensions(poster16x9, '1080').width, 1080);
+  assert.equal(getExportDimensions(poster16x9, '1440').width, 1440);
+  assert.equal(getExportDimensions(poster16x9, '1440').height, 810);
+
+  assert.equal(getGifExportDimensions(poster, '720').width, 480);
+  assert.equal(getGifExportDimensions(poster, '1080').width, 540);
+  assert.equal(getGifExportDimensions(poster, '1440').width, 720);
+
+  // SVG keeps logical viewBox at P.PW x P.PH while scaling output dimensions cleanly to 1440
+  const scale1440 = getExportDimensions(poster, '1440').scale;
+  const svg1440 = engine.savePosterSVG(poster, 400, 0, 'poppy', 'poster-1440.svg', scale1440);
+  assert.ok(svg1440.includes('width="1440" height="1440" viewBox="0 0 1080 1080"'));
+
+  // posterDraw applies scale transform natively via Canvas 2D setTransform
+  let lastTransform = null;
+  const mockCtx = {
+    setTransform: (...args) => { lastTransform = args; },
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillRect() {},
+    fill() {},
+    stroke() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    bezierCurveTo() {},
+    arc() {},
+    closePath() {},
+    fillText() {},
+    drawImage() {},
+    measureText: () => ({ width: 50 }),
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'round',
+    lineJoin: 'round',
+    textAlign: 'center',
+    textBaseline: 'alphabetic',
+  };
+  engine.posterDraw(mockCtx, 400, poster, 0, 'poppy', null, null, 2);
+  assert.deepEqual(lastTransform, [2, 0, 0, 2, 0, 0]);
+  assert.equal(engine.currentDpr, 2);
+
+  const highResCodecs = getVideoCodecCandidates(1440, 1440, () => true);
+  assert.ok(highResCodecs[0].startsWith('video/webm'));
+  assert.ok(!highResCodecs.includes('video/mp4;codecs=avc1.42E01E'));
+  const standardCodecs = getVideoCodecCandidates(1080, 1080, () => true);
+  assert.equal(standardCodecs[0], 'video/mp4;codecs=avc1.4D402A');
+});
+
+test('reportFrameProgress emits monotonic 0..1 fill ratios synced to frame encoding', () => {
+  const updates = [];
+  const cb = (msg, ratio) => updates.push({ msg, ratio });
+
+  for (let i = 0; i < 4; i++) {
+    reportFrameProgress(cb, 'Encoding GIF', i, 4);
+  }
+  assert.deepEqual(updates, [
+    { msg: 'Encoding GIF 25%', ratio: 0.25 },
+    { msg: 'Encoding GIF 50%', ratio: 0.5 },
+    { msg: 'Encoding GIF 75%', ratio: 0.75 },
+    { msg: 'Encoding GIF 100%', ratio: 1 },
+  ]);
+
+  updates.length = 0;
+  reportFrameProgress(cb, 'Rendering', 9, 10, '(10/10)');
+  assert.deepEqual(updates, [{ msg: 'Rendering 100% (10/10)', ratio: 1 }]);
+
+  // Guard out-of-range inputs cleanly
+  assert.equal(reportFrameProgress(null, 'Recording', 0, 10), 0);
+  assert.equal(reportFrameProgress(cb, 'Recording', 99, 5), 1);
+});
+
+test('buildMp4File muxes exact constant-FPS H.264 MP4 boxes with valid stco payload offset', async () => {
+  const chunks = Array.from({ length: 180 }, (_, i) => ({
+    data: new Uint8Array([0, 0, 0, 2, i & 0xFF, (i + 1) & 0xFF]),
+    isKey: i % 60 === 0,
+  }));
+  const avcConfig = new Uint8Array([1, 0x64, 0, 0x33, 0xFF, 0xE1, 0, 2, 0x67, 0x64, 1, 0, 2, 0x68, 0xEB]);
+  const blob = buildMp4File({ width: 1440, height: 1440, fps: 60, chunks, avcConfig });
+  assert.equal(blob.type, 'video/mp4');
+
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const dv = new DataView(bytes.buffer);
+  const str = new TextDecoder('latin1').decode(bytes);
+  assert.equal(str.slice(4, 8), 'ftyp');
+  assert.ok(str.includes('moov'));
+  assert.ok(str.includes('avcC'));
+  assert.ok(str.includes('mdat'));
+
+  // Verify mvhd 90kHz timescale and exact 270000 ticks (3.000s for 180 frames @ 60fps)
+  const mvhdIdx = str.indexOf('mvhd');
+  assert.equal(dv.getUint32(mvhdIdx + 16, false), 90000);
+  assert.equal(dv.getUint32(mvhdIdx + 20, false), 270000);
+
+  // Verify stco chunk offset lands directly after mdat 8-byte header
+  const stcoIdx = str.indexOf('stco');
+  const chunkOffset = dv.getUint32(stcoIdx + 12, false);
+  const mdatIdx = str.indexOf('mdat');
+  assert.equal(chunkOffset, mdatIdx + 4);
+  assert.deepEqual(Array.from(bytes.slice(chunkOffset, chunkOffset + 6)), [0, 0, 0, 2, 0, 1]);
 });

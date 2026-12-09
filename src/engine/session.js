@@ -16,7 +16,7 @@ export const SESSION_KEYS = {
 };
 
 const VALID_FPS = new Set([15, 24, 30, 60]);
-const VALID_SCALES = new Set([1, 2, 3]);
+const VALID_RESOLUTIONS = new Set(['720', '1080', '1440']);
 const VALID_FLOWERS = new Set(FLOWERS.map(([id]) => id));
 const VALID_FONTS = new Set(FONT_OPTIONS.map((f) => f.id));
 const VALID_RATIOS = new Set(RATIOS.map((r) => r.id));
@@ -94,30 +94,32 @@ export function loadSessionPosterState(storage = getDefaultStorage()) {
     ratioId: '1:1',
     presetId: 'breathe',
     exportFps: 30,
-    resolutionScale: 1,
+    resolutionScale: '1080',
     paused: false,
   };
   const parsed = readSessionJSON(SESSION_KEYS.POSTER, null, storage);
   if (!parsed || typeof parsed !== 'object') return defaults;
 
+  const rawScale = String(parsed.resolutionScale || '');
   return {
     ratioId: VALID_RATIOS.has(parsed.ratioId) ? parsed.ratioId : defaults.ratioId,
     presetId: VALID_PRESETS.has(parsed.presetId) ? parsed.presetId : defaults.presetId,
     exportFps: VALID_FPS.has(parsed.exportFps) ? parsed.exportFps : defaults.exportFps,
-    resolutionScale: VALID_SCALES.has(parsed.resolutionScale) ? parsed.resolutionScale : defaults.resolutionScale,
+    resolutionScale: VALID_RESOLUTIONS.has(rawScale) ? rawScale : defaults.resolutionScale,
     paused: typeof parsed.paused === 'boolean' ? parsed.paused : defaults.paused,
   };
 }
 
 export function saveSessionPosterState(state, storage = getDefaultStorage()) {
   if (!state || typeof state !== 'object') return false;
+  const rawScale = String(state.resolutionScale || '');
   return writeSessionJSON(
     SESSION_KEYS.POSTER,
     {
       ratioId: VALID_RATIOS.has(state.ratioId) ? state.ratioId : '1:1',
       presetId: VALID_PRESETS.has(state.presetId) ? state.presetId : 'breathe',
       exportFps: VALID_FPS.has(state.exportFps) ? state.exportFps : 30,
-      resolutionScale: VALID_SCALES.has(state.resolutionScale) ? state.resolutionScale : 1,
+      resolutionScale: VALID_RESOLUTIONS.has(rawScale) ? rawScale : '1080',
       paused: Boolean(state.paused),
     },
     storage
