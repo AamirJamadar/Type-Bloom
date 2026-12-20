@@ -214,3 +214,24 @@
   opacity: 1;
   transform: translateY(-50%) translateX(0);
 }
+
+@media (max-width: 640px) {
+  .interactive-hover-btn,
+  .glow-on-hover {
+    height: 34px;
+    min-width: 0;
+    padding: 0 11px;
+    font-size: 10.5px;
+  }
+  .interactive-hover-btn:hover {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .interactive-hover-btn,
+  .glow-on-hover {
+    padding: 0 9px;
+    font-size: 10px;
+  }
+}

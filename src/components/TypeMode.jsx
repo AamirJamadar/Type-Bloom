@@ -149,10 +149,27 @@ export default function TypeMode({
 
   useEffect(() => {
     if (!active) return;
+    const cv = canvasRef.current;
+    if (cv) {
+      const parent = cv.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
+      const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
+      dimsRef.current = { width, height, dpr };
+      if (pixiRef.current) {
+        pixiRef.current.resize(width, height, dpr);
+      } else if (pixiStateRef.current === 'fallback') {
+        cv.width = Math.round(width * dpr);
+        cv.height = Math.round(height * dpr);
+        ctxRef.current = cv.getContext('2d');
+      }
+      engine.layout(width, height, false, false, true);
+    }
     if (inputRef.current) {
       inputRef.current.focus({ preventScroll: true });
     }
-  }, [active]);
+  }, [active, engine, canvasRef]);
 
   // Animation Loop (PixiJS WebGL primary, Canvas 2D automatic fallback; pauses while tab hidden)
   useEffect(() => {

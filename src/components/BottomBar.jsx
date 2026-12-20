@@ -163,7 +163,7 @@ export default function BottomBar({
         style={{ '--ui': textColor, '--uiline': uiLine }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', pointerEvents: 'auto' }}>
+        <div className="commands-top-row" style={{ display: 'flex', alignItems: 'center', gap: '14px', pointerEvents: 'auto' }}>
           <motion.button
             type="button"
             className={`commands-trigger-pill ${!cmdCollapsed ? 'open' : ''}`}

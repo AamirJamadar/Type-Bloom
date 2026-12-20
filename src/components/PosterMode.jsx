@@ -66,6 +66,7 @@ export default function PosterMode({
   }, [ratioId, presetId, exportFps, resolutionScale, paused]);
 
   const canvasRef = useRef(null);
+  const panelRef = useRef(null);
   const posterInkRef = useRef(null);
   const posterDataRef = useRef(null);
   const rafRef = useRef(null);
@@ -76,6 +77,65 @@ export default function PosterMode({
   const abortControllerRef = useRef(null);
   const fillResetRef = useRef(null);
   const drawArgsRef = useRef({ paletteIndex, flowerType });
+  const [panelFade, setPanelFade] = useState({ top: false, bottom: true });
+  const [scrollReveal, setScrollReveal] = useState(false);
+
+  const updatePanelFade = useCallback(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const canTop = el.scrollTop > 4;
+    const canBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+    setPanelFade((prev) =>
+      prev.top === canTop && prev.bottom === canBottom ? prev : { top: canTop, bottom: canBottom }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    updatePanelFade();
+    window.addEventListener('resize', updatePanelFade);
+    return () => window.removeEventListener('resize', updatePanelFade);
+  }, [active, ratioId, paletteIndex, updatePanelFade]);
+
+  useEffect(() => {
+    if (!active) return;
+    const panelEl = panelRef.current;
+    const isStacked =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 820px), (max-width: 1024px) and (orientation: portrait)').matches;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!panelEl || !isStacked || reduceMotion || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const sections = panelEl.querySelectorAll(':scope > .sec, :scope > .poster-suggestions-footer');
+    sections.forEach((sec) => sec.classList.add('is-in-view'));
+    setScrollReveal(true);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.classList.toggle('is-in-view', entry.isIntersecting);
+        }
+      },
+      {
+        root: panelEl,
+        threshold: 0.04,
+        rootMargin: '-8px 0px -8px 0px',
+      }
+    );
+    sections.forEach((sec) => observer.observe(sec));
+
+    return () => {
+      observer.disconnect();
+      setScrollReveal(false);
+    };
+  }, [active]);
 
   useEffect(() => {
     drawArgsRef.current = { paletteIndex, flowerType };
@@ -517,8 +577,14 @@ export default function PosterMode({
   const charCount = text.replace(/\r/g, '').length;
 
   return (
-    <div data-tg="poster" style={{ display: active ? 'grid' : 'none' }}>
-      <div data-tg="panel" data-lg="" className="tg-ui-scroll">
+    <div data-tg="poster" style={active ? undefined : { display: 'none' }}>
+      <div
+        ref={panelRef}
+        data-tg="panel"
+        data-lg=""
+        className={`tg-ui-scroll${panelFade.top ? ' fade-top' : ''}${panelFade.bottom ? ' fade-bottom' : ''}${scrollReveal ? ' has-scroll-reveal' : ''}`}
+        onScroll={updatePanelFade}
+      >
         <div className="sec" style={{ gap: '4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
             <div className="ttl">Poster</div>
