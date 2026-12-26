@@ -22,6 +22,8 @@ export default function TypeMode({
   const inputRef = useRef(null);
   const lastTapRef = useRef(null);
   const lastPlantRef = useRef(0);
+  const touchStartRef = useRef(null);
+  const lastTouchFocusRef = useRef(0);
   const pendingFlyTimerRef = useRef(null);
   const rafRef = useRef(null);
   const kdRef = useRef(false);
@@ -419,6 +421,39 @@ export default function TypeMode({
     };
   }, [engine, active, canvasRef]);
 
+  // Focus hidden input reliably across desktop, iOS Safari, and Android Chrome.
+  const focusInput = (allowRefocus = false) => {
+    const inp = inputRef.current;
+    if (!inp) return;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const keyboardOpen = vv ? vv.height < window.innerHeight * 0.85 : false;
+    if (allowRefocus && !keyboardOpen && document.activeElement === inp && !composingRef.current) {
+      inp.blur();
+    }
+    inp.focus({ preventScroll: true });
+  };
+
+  const handleTouchStart = (e) => {
+    const t = e.touches && e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!active) return;
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (start && t && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 16) return;
+    lastTouchFocusRef.current = performance.now();
+    focusInput(true);
+  };
+
+  const handleClick = () => {
+    if (!active) return;
+    if (performance.now() - lastTouchFocusRef.current < 400) return;
+    focusInput(false);
+  };
+
   // Pointer interactions: handles typing taps, butterfly spawn, and planting flowers
   const handlePointerDown = (e) => {
     if (!active) return;
@@ -435,8 +470,8 @@ export default function TypeMode({
     const cx = e.clientX;
     const cy = e.clientY;
 
-    if (inputRef.current) {
-      inputRef.current.focus({ preventScroll: true });
+    if (e.pointerType !== 'touch') {
+      focusInput(false);
     }
 
     const now = performance.now();
@@ -530,11 +565,16 @@ export default function TypeMode({
         display: active ? 'block' : 'none',
       }}
       onPointerDown={handlePointerDown}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onClick={handleClick}
     >
       <canvas id="cv" ref={canvasRef} />
       <input
         ref={inputRef}
         id="inp"
+        inputMode="text"
+        enterKeyHint="enter"
         defaultValue={SENT}
         onChange={handleInputChange}
         onCompositionStart={() => { composingRef.current = true; }}

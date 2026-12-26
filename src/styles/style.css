@@ -193,6 +193,8 @@ input[type=range] {
   background: transparent;
   caret-color: transparent;
   pointer-events: none;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .tg-toast {
