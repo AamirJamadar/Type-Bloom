@@ -18,6 +18,23 @@ export function isLight(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 128;
 }
 
+/** Detect low-spec devices (<=4 CPU cores or <=4 GB RAM) from browser hints. */
+export function isLowSpecDevice(cores, memory) {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const c = cores !== undefined ? cores : nav?.hardwareConcurrency;
+  const m = memory !== undefined ? memory : nav?.deviceMemory;
+  return (
+    (Number.isFinite(c) && c > 0 && c <= 4) ||
+    (Number.isFinite(m) && m > 0 && m <= 4)
+  );
+}
+
+/** Cap internal canvas DPR on low-spec devices to keep animations smooth without lowering visual design. */
+export function getPreferredRenderScale(dpr = 1, cores, memory) {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return Math.min(safeDpr, isLowSpecDevice(cores, memory) ? 1.5 : 2);
+}
+
 /** Deterministic hash in [0, 1). */
 export function hash01(n) {
   const x = Math.sin(n) * 43758.5453;

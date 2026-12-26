@@ -634,15 +634,20 @@ export class GardenEngine {
     const mode = st.jitterMode || (st.boil ? 'smooth' : 'off');
     const j = jit(e.id, f, amp, mode);
     const nPts = Math.max(1, e.pts.length - 1);
-    const P = e.pts.map((p, idx) => {
-      if (mode === 'smooth' || mode === 'shimmer') {
+    const P = this._stemPts || (this._stemPts = []);
+    P.length = e.pts.length;
+    const isSmoothOrShimmer = mode === 'smooth' || mode === 'shimmer';
+    const speed = mode === 'shimmer' ? 0.01 : 0.0042;
+    for (let idx = 0; idx < e.pts.length; idx++) {
+      const p = e.pts[idx];
+      if (isSmoothOrShimmer) {
         const u = idx / nPts;
-        const speed = mode === 'shimmer' ? 0.01 : 0.0042;
         const wave = Math.sin(f * speed + u * 3.8 + e.id * 1.1) * amp * 0.55 * u;
-        return this.wpt(st, l, l.x + p[0] * S + j[0] * u + wave, l.y + p[1] * S + j[1] * u);
+        P[idx] = this.wpt(st, l, l.x + p[0] * S + j[0] * u + wave, l.y + p[1] * S + j[1] * u);
+      } else {
+        P[idx] = this.wpt(st, l, l.x + p[0] * S + j[0], l.y + p[1] * S + j[1]);
       }
-      return this.wpt(st, l, l.x + p[0] * S + j[0], l.y + p[1] * S + j[1]);
-    });
+    }
 
     const isForeground = layer === 1;
     if (isForeground) {
@@ -674,7 +679,6 @@ export class GardenEngine {
     const S = st.S;
     const mode = st.jitterMode || (st.boil ? 'smooth' : 'off');
     const j = jit(e.id, f, amp, mode);
-    const wx = (x, y) => this.wpt(st, l, l.x + x * S + j[0], l.y + y * S + j[1]);
     const rw = st.rotw ? st.rotw(e, l) : 0;
     const inDepth = e.inDepth != null ? e.inDepth : e.layer === 0;
     const colCtx = inDepth && st.depthC ? st.depthC : st.C;
@@ -683,7 +687,7 @@ export class GardenEngine {
     if (e.t === 'leaf') {
       const sc = spr((age - e.d0) / 1000, 7, 15) * kk;
       if (sc <= 0) return;
-      const p = wx(e.x, e.y);
+      const p = this.wpt(st, l, l.x + e.x * S + j[0], l.y + e.y * S + j[1]);
       const leafLen = e.L * S * sc;
       const leafSway = st.face ? Math.sin(this._now * 0.0022 + e.id * 0.9) * 0.065 : 0;
       if (inDepth) {
@@ -699,7 +703,7 @@ export class GardenEngine {
     } else if (e.t === 'rose') {
       const a = l.flowerResetAt != null ? Math.min(age - e.d0, this._now - l.flowerResetAt) : age - e.d0;
       if (a < 0 || kk <= 0.001) return;
-      const p = wx(e.x, e.y);
+      const p = this.wpt(st, l, l.x + e.x * S + j[0], l.y + e.y * S + j[1]);
       const breezeX = st.face ? Math.sin(this._now * 0.0021 + e.ph1) * S * 0.015 : 0;
       const breezeY = st.face ? Math.cos(this._now * 0.0027 + e.ph2) * S * 0.01 : 0;
       const fx = p[0] + breezeX;
@@ -724,10 +728,9 @@ export class GardenEngine {
   render(B, now, st, flowerType) {
     const S = st.S;
     const L = st.letters;
-    const act = L.filter((l) => !l.dead);
     const sp = st.speed || 1;
     this._now = now;
-    if (st.face) this.perch = [];
+    if (st.face) this.perch.length = 0;
 
     if (st.face) {
       for (const l of L) {
@@ -754,10 +757,10 @@ export class GardenEngine {
     const jitterActive = st.jitterMode && st.jitterMode !== 'off';
     const f = (st.boil || jitterActive) ? now : 0;
     const amp = jitterActive ? Math.max(0.8, S * 0.012) : (st.boil ? Math.max(0.8, S * 0.01) : 0);
-    const kd = (l) => (l.dead ? 1 - eo((now - l.dead) / st.wither) : 1);
 
-    // O(N) map of next living letter instead of calling act.indexOf on every letter in both layers
-    const nextLivingMap = new Map();
+    // O(N) map of next living letter (reused per frame to avoid allocations)
+    const nextLivingMap = this._nextLivingMap || (this._nextLivingMap = new Map());
+    nextLivingMap.clear();
     let prevLiving = null;
     for (let i = L.length - 1; i >= 0; i--) {
       const l = L[i];
@@ -768,22 +771,33 @@ export class GardenEngine {
     }
 
     const drawLayer = (layer) => {
-      for (const l of L) {
+      for (let li = 0; li < L.length; li++) {
+        const l = L[li];
         if (l.ch === ' ' || !l.els) continue;
         const age = (now - l.birth) * sp;
-        const kk = kd(l);
-        const each = (e) => {
+        const kk = l.dead ? 1 - eo((now - l.dead) / st.wither) : 1;
+        const els = l.els;
+        for (let i = 0; i < els.length; i++) {
+          const e = els[i];
           if (e.t === 'stem') this.drawStem(B, e, l, age, kk, st, f, amp, layer);
           else if (e.layer === layer) this.drawEl(B, e, l, age, kk, st, f, amp, flowerType);
-        };
-        l.els.forEach(each);
-        if (l.endEls) l.endEls.forEach(each);
+        }
+        const endEls = l.endEls;
+        if (endEls) {
+          for (let i = 0; i < endEls.length; i++) {
+            const e = endEls[i];
+            if (e.t === 'stem') this.drawStem(B, e, l, age, kk, st, f, amp, layer);
+            else if (e.layer === layer) this.drawEl(B, e, l, age, kk, st, f, amp, flowerType);
+          }
+        }
         if (l.tend) {
           const nx = nextLivingMap.get(l);
           if (l.dead || !nx || nx.ch === ' ') {
             let fr = eo(((now - l.tb) * sp - 150) / 450);
             if (l.cut != null) fr *= 1 - eo(((now - l.cut) * sp) / 150) * Math.min(0.85, st.recoil / (0.6 * S));
-            for (const e of l.tend) this.drawStem(B, e, l, age, kk, st, f, amp, layer, fr * kk);
+            for (let i = 0; i < l.tend.length; i++) {
+              this.drawStem(B, l.tend[i], l, age, kk, st, f, amp, layer, fr * kk);
+            }
           }
         }
       }

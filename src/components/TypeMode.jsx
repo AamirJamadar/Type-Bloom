@@ -3,6 +3,7 @@ import {
   createPixiGardenRenderer,
   destroyPixiRendererOnCanvas,
 } from '../engine/pixiRenderer';
+import { getPreferredRenderScale } from '../engine/utils';
 
 const SENT = String.fromCharCode(0x200b);
 
@@ -65,6 +66,7 @@ export default function TypeMode({
   const ctxRef = useRef(null);
   const pixiRef = useRef(null);
   const pixiStateRef = useRef('pending'); // 'pending' | 'ready' | 'fallback'
+  const contextLostRef = useRef(false);
   const activePropsRef = useRef({ paletteIndex, flowerType, active });
 
   useEffect(() => {
@@ -82,10 +84,21 @@ export default function TypeMode({
 
     const parent = cv.parentElement;
     const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = getPreferredRenderScale(window.devicePixelRatio || 1);
     const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
     const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
     dimsRef.current = { width, height, dpr };
+
+    const onContextLost = (e) => {
+      e.preventDefault();
+      contextLostRef.current = true;
+    };
+    const onContextRestored = () => {
+      contextLostRef.current = false;
+      engine.lt = performance.now();
+    };
+    cv.addEventListener('webglcontextlost', onContextLost);
+    cv.addEventListener('webglcontextrestored', onContextRestored);
 
     createPixiGardenRenderer(cv, { width, height, dpr }, controller.signal).then((instance) => {
       if (controller.signal.aborted) {
@@ -113,6 +126,9 @@ export default function TypeMode({
 
     return () => {
       controller.abort();
+      cv.removeEventListener('webglcontextlost', onContextLost);
+      cv.removeEventListener('webglcontextrestored', onContextRestored);
+      contextLostRef.current = false;
       pixiRef.current = null;
       if (mountedInstance) {
         destroyPixiRendererOnCanvas(cv, mountedInstance);
@@ -127,7 +143,7 @@ export default function TypeMode({
       if (!cv) return;
       const parent = cv.parentElement;
       const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getPreferredRenderScale(window.devicePixelRatio || 1);
       const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
       const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
       dimsRef.current = { width, height, dpr };
@@ -153,7 +169,7 @@ export default function TypeMode({
     if (cv) {
       const parent = cv.parentElement;
       const rect = parent ? parent.getBoundingClientRect() : cv.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getPreferredRenderScale(window.devicePixelRatio || 1);
       const width = (rect.width > 0 ? rect.width : window.innerWidth) || 1200;
       const height = (rect.height > 0 ? rect.height : window.innerHeight) || 800;
       dimsRef.current = { width, height, dpr };
@@ -178,7 +194,7 @@ export default function TypeMode({
     let running = true;
     const loop = () => {
       if (!running) return;
-      if (!document.hidden) {
+      if (!document.hidden && !contextLostRef.current) {
         try {
           const cv = canvasRef.current;
           const { width, height, dpr } = dimsRef.current;

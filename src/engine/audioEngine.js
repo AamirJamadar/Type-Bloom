@@ -222,7 +222,7 @@ class AudioEngine {
     try {
       this.bgAudio = new Audio('/audio/bg-music.mp3');
       this.bgAudio.loop = true;
-      this.bgAudio.volume = 0.45;
+      this.bgAudio.volume = 1;
       this.bgAudio.preload = 'auto';
     } catch {
       // Ignore audio load errors in environments without Audio support
@@ -241,7 +241,7 @@ class AudioEngine {
     if (playPromise !== undefined) {
       return playPromise
         .then(() => {
-          this.fadeBgMusic(0.45, 600);
+          this.fadeBgMusic(1, 600);
           return true;
         })
         .catch((err) => {

@@ -13,6 +13,33 @@ import { eo, shadeColor, tracePath } from './utils.js';
 
 const canvasQueues = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
 
+function syncLayerChildren(container, nextChildren) {
+  const existing = container.children;
+  const nextLen = nextChildren.length;
+  let same = existing.length === nextLen;
+  if (same) {
+    for (let i = 0; i < nextLen; i++) {
+      if (existing[i] !== nextChildren[i]) {
+        same = false;
+        break;
+      }
+    }
+  }
+  if (same) return;
+
+  let prefix = 0;
+  const minLen = Math.min(existing.length, nextLen);
+  while (prefix < minLen && existing[prefix] === nextChildren[prefix]) {
+    prefix += 1;
+  }
+  if (prefix < existing.length) {
+    container.removeChildren(prefix);
+  }
+  for (let i = prefix; i < nextLen; i++) {
+    container.addChild(nextChildren[i]);
+  }
+}
+
 function mapBlendMode(mode) {
   if (mode === 'multiply') return 'multiply';
   if (mode === 'overlay') return 'overlay';
@@ -144,6 +171,10 @@ export class PixiGardenRenderer {
     this.textSpriteCursor = 0;
     this.particleSpritePool = [];
     this.particleSpriteCursor = 0;
+    this.sceneQueue = [];
+    this.butterflyQueue = [];
+    this.particleQueue = [];
+    this.overlayQueue = [];
 
     // Texture caches
     this.shadowTexture = null;
@@ -151,6 +182,7 @@ export class PixiGardenRenderer {
     this.petalTexture = createPetalTexture();
     this.fireflyTexture = createFireflyTexture();
     this.vignetteTextures = new Map();
+    this.vignetteKeyCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
     this.glyphCache = new Map();
     this.glyphMeasureCanvas =
       typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -177,8 +209,10 @@ export class PixiGardenRenderer {
     this.shadowCursor = 0;
     this.textSpriteCursor = 0;
     this.particleSpriteCursor = 0;
-    this.sceneLayer.removeChildren();
-    this.overlayLayer.removeChildren();
+    this.sceneQueue.length = 0;
+    this.butterflyQueue.length = 0;
+    this.particleQueue.length = 0;
+    this.overlayQueue.length = 0;
     this.overlayGfx.clear();
   }
 
@@ -260,9 +294,11 @@ export class PixiGardenRenderer {
     const key = `${ch}|${fontString}|${bucketPx}|${col}`;
     const cached = this.glyphCache.get(key);
     if (cached) {
-      // Touch LRU position
-      this.glyphCache.delete(key);
-      this.glyphCache.set(key, cached);
+      // Only reorder LRU when cache is near eviction threshold to avoid Map mutations every frame.
+      if (this.glyphCache.size > 100) {
+        this.glyphCache.delete(key);
+        this.glyphCache.set(key, cached);
+      }
       return cached;
     }
 
@@ -318,7 +354,7 @@ export class PixiGardenRenderer {
     return entry;
   }
 
-  createBackend(targetContainer, shadowSpriteCanvas, fontString, targetStScale) {
+  createBackend(targetQueue, shadowSpriteCanvas, fontString, targetStScale) {
     let currentAlpha = 1;
     let currentBlend = 'normal';
     let activeGfx = null;
@@ -327,7 +363,7 @@ export class PixiGardenRenderer {
     const ensureGfx = () => {
       if (!activeGfx || activeGfx.blendMode !== currentBlend) {
         activeGfx = this.acquireGraphics(currentBlend);
-        targetContainer.addChild(activeGfx);
+        targetQueue.push(activeGfx);
       }
       return activeGfx;
     };
@@ -381,7 +417,7 @@ export class PixiGardenRenderer {
         sp.scale.set(sc, sc);
         sp.alpha = currentAlpha;
         sp.blendMode = currentBlend;
-        targetContainer.addChild(sp);
+        targetQueue.push(sp);
         activeGfx = null;
       },
       shadow: (cx, cy, R) => {
@@ -393,7 +429,7 @@ export class PixiGardenRenderer {
         sp.height = diam;
         sp.alpha = currentAlpha;
         sp.blendMode = 'normal';
-        targetContainer.addChild(sp);
+        targetQueue.push(sp);
         activeGfx = null;
       },
     };
@@ -414,14 +450,17 @@ export class PixiGardenRenderer {
       return;
     }
 
-    const activeLetters = (letters || []).filter((l) => !l.dead && l.ch !== ' ');
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
+    let hasActive = false;
 
-    if (activeLetters.length > 0) {
-      for (const l of activeLetters) {
+    if (letters) {
+      for (let i = 0; i < letters.length; i++) {
+        const l = letters[i];
+        if (l.dead || l.ch === ' ') continue;
+        hasActive = true;
         const lx = l.x != null ? l.x : l.tx != null ? l.tx : W / 2;
         const ly = l.y != null ? l.y : l.ty != null ? l.ty : H / 2;
         const halfW = (l.tw || Sd * 0.5) * 0.6;
@@ -430,7 +469,8 @@ export class PixiGardenRenderer {
         minY = Math.min(minY, ly - Sd * 0.85);
         maxY = Math.max(maxY, ly + Sd * 0.25);
       }
-    } else {
+    }
+    if (!hasActive) {
       minX = W * 0.35;
       maxX = W * 0.65;
       minY = H * 0.4;
@@ -476,7 +516,11 @@ export class PixiGardenRenderer {
             shadeColor(palObj.bg, 1.08),
             palObj.bg,
           ]);
-    const vcKey = vc.join('|');
+    let vcKey = this.vignetteKeyCache ? this.vignetteKeyCache.get(vc) : null;
+    if (!vcKey) {
+      vcKey = vc.join('|');
+      if (this.vignetteKeyCache) this.vignetteKeyCache.set(vc, vcKey);
+    }
     let tex = this.vignetteTextures.get(vcKey);
     if (!tex) {
       tex = createVignetteTexture(vc);
@@ -495,10 +539,13 @@ export class PixiGardenRenderer {
   }
 
   paintParticleItems(petals, fireflies, splashes, weather, palObj, nowSec = null) {
-    this.particleLayer.removeChildren();
+    this.particleQueue.length = 0;
     this.particleGfx.clear();
 
-    if (weather === 'off') return;
+    if (weather === 'off') {
+      syncLayerChildren(this.particleLayer, this.particleQueue);
+      return;
+    }
 
     const petalColor = (palObj && palObj.C && palObj.C.red) || '#FF6B8B';
     const highlightColor = (palObj && palObj.C && palObj.C.line) || '#FFE4E8';
@@ -517,10 +564,11 @@ export class PixiGardenRenderer {
         );
         sp.tint = sx > 0 ? petalColor : highlightColor;
         sp.alpha = p.opacity;
-        this.particleLayer.addChild(sp);
+        this.particleQueue.push(sp);
       }
     }
 
+    let needsParticleGfx = false;
     if (weather === 'fireflies' && this.fireflyTexture && fireflies) {
       for (const f of fireflies) {
         const pulse =
@@ -539,12 +587,12 @@ export class PixiGardenRenderer {
         sp.height = glowR * 2;
         sp.tint = 0xffffff;
         sp.alpha = pulse;
-        this.particleLayer.addChild(sp);
+        this.particleQueue.push(sp);
 
         this.particleGfx.circle(f.x, f.y, f.baseRadius * 0.6);
         this.particleGfx.fill({ color: '#FFFFFF', alpha: 0.9 * pulse });
+        needsParticleGfx = true;
       }
-      this.particleLayer.addChild(this.particleGfx);
     }
 
     if (splashes && splashes.length > 0) {
@@ -552,16 +600,20 @@ export class PixiGardenRenderer {
         this.particleGfx.circle(s.x, s.y, s.radius * s.life);
         this.particleGfx.fill({ color: '#67E8F9', alpha: Math.max(0, s.life * 0.85) });
       }
-      if (!this.particleGfx.parent) {
-        this.particleLayer.addChild(this.particleGfx);
-      }
+      needsParticleGfx = true;
     }
+
+    if (needsParticleGfx) {
+      this.particleQueue.push(this.particleGfx);
+    }
+    syncLayerChildren(this.particleLayer, this.particleQueue);
   }
 
   paintParticles(particles, weather, palObj) {
     if (!particles || weather === 'off') {
-      this.particleLayer.removeChildren();
+      this.particleQueue.length = 0;
       this.particleGfx.clear();
+      syncLayerChildren(this.particleLayer, this.particleQueue);
       return;
     }
     this.paintParticleItems(
@@ -588,7 +640,9 @@ export class PixiGardenRenderer {
     engine.Sd += (engine.St - engine.Sd) * k;
     engine.cx += (engine.ctx_ - engine.cx) * k;
     engine.cy += (engine.cty - engine.cy) * k;
-    for (const l of engine.letters) {
+    let hasExpiredLetter = false;
+    for (let i = 0; i < engine.letters.length; i++) {
+      const l = engine.letters[i];
       if (!l.dead && l.tx != null) {
         if (l.x == null || !isFinite(l.x)) {
           l.x = l.tx;
@@ -597,9 +651,13 @@ export class PixiGardenRenderer {
           l.x += (l.tx - l.x) * k;
           l.y += (l.ty - l.y) * k;
         }
+      } else if (l.dead && now - l.dead > 300) {
+        hasExpiredLetter = true;
       }
     }
-    engine.letters = engine.letters.filter((l) => !(l.dead && now - l.dead > 300));
+    if (hasExpiredLetter) {
+      engine.letters = engine.letters.filter((l) => !(l.dead && now - l.dead > 300));
+    }
 
     if (engine.settings.butterflies) {
       if (engine.nextFly == null) engine.nextFly = now + 4000 + Math.random() * 4000;
@@ -619,7 +677,7 @@ export class PixiGardenRenderer {
     this.paintBackdrop(engine, W, H, palObj, engine.letters, engine.Sd, now, dt);
 
     const fontString = engine.getFontFamily();
-    const B = this.createBackend(this.sceneLayer, engine.shadowSprite, fontString, engine.St);
+    const B = this.createBackend(this.sceneQueue, engine.shadowSprite, fontString, engine.St);
     const st = {
       letters: engine.letters,
       S: engine.Sd,
@@ -638,55 +696,65 @@ export class PixiGardenRenderer {
     };
 
     engine.render(B, now, st, flowerType);
+    syncLayerChildren(this.sceneLayer, this.sceneQueue);
 
-    this.butterflyLayer.removeChildren();
     if (engine.settings.butterflies) {
-      const bfBackend = this.createBackend(this.butterflyLayer, engine.shadowSprite, fontString, engine.St);
+      const bfBackend = this.createBackend(this.butterflyQueue, engine.shadowSprite, fontString, engine.St);
       drawButterflies(engine, bfBackend, now, st.C, W, H);
     }
+    syncLayerChildren(this.butterflyLayer, this.butterflyQueue);
 
     if (engine.particles && engine.settings.weather !== 'off') {
       engine.particles.update(dt, W, H, engine.settings.weather);
       this.paintParticles(engine.particles, engine.settings.weather, palObj);
     } else {
-      this.particleLayer.removeChildren();
+      syncLayerChildren(this.particleLayer, this.particleQueue);
     }
 
+    let overlayGfxUsed = false;
     if (engine.isAllSelected) {
-      const activeLetters = engine.letters.filter((l) => !l.dead && l.ch !== ' ');
-      if (activeLetters.length > 0) {
-        let minX = 1e9;
-        let minY = 1e9;
-        let maxX = -1e9;
-        let maxY = -1e9;
-        for (const l of activeLetters) {
-          const w = (l.tw || engine.Sd * 0.5) / 2 + 15;
-          const h = engine.Sd * 0.55;
-          minX = Math.min(minX, l.x - w);
-          maxX = Math.max(maxX, l.x + w);
-          minY = Math.min(minY, l.y - h * 1.35);
-          maxY = Math.max(maxY, l.y + h * 0.4);
-        }
-        if (minX < maxX && minY < maxY) {
-          const pad = 14;
-          this.overlayGfx.roundRect(
-            minX - pad,
-            minY - pad,
-            maxX - minX + pad * 2,
-            maxY - minY + pad * 2,
-            10
-          );
-          this.overlayGfx.fill({ color: '#4080FF', alpha: 0.2 });
-          this.overlayGfx.stroke({ color: '#4080FF', width: 1.5, alpha: 0.55 });
-          this.overlayLayer.addChild(this.overlayGfx);
-        }
+      let minX = 1e9;
+      let minY = 1e9;
+      let maxX = -1e9;
+      let maxY = -1e9;
+      for (let i = 0; i < engine.letters.length; i++) {
+        const l = engine.letters[i];
+        if (l.dead || l.ch === ' ') continue;
+        const w = (l.tw || engine.Sd * 0.5) / 2 + 15;
+        const h = engine.Sd * 0.55;
+        minX = Math.min(minX, l.x - w);
+        maxX = Math.max(maxX, l.x + w);
+        minY = Math.min(minY, l.y - h * 1.35);
+        maxY = Math.max(maxY, l.y + h * 0.4);
+      }
+      if (minX < maxX && minY < maxY) {
+        const pad = 14;
+        this.overlayGfx.roundRect(
+          minX - pad,
+          minY - pad,
+          maxX - minX + pad * 2,
+          maxY - minY + pad * 2,
+          10
+        );
+        this.overlayGfx.fill({ color: '#4080FF', alpha: 0.2 });
+        this.overlayGfx.stroke({ color: '#4080FF', width: 1.5, alpha: 0.55 });
+        overlayGfxUsed = true;
       }
     }
 
     if (engine.gifts.length) {
       const LIFE = 5000;
-      engine.gifts = engine.gifts.filter((gf) => now - gf.t0 < LIFE);
-      const giftBackend = this.createBackend(this.overlayLayer, engine.shadowSprite, fontString, engine.St);
+      let hasExpiredGift = false;
+      for (let i = 0; i < engine.gifts.length; i++) {
+        if (now - engine.gifts[i].t0 >= LIFE) {
+          hasExpiredGift = true;
+          break;
+        }
+      }
+      if (hasExpiredGift) {
+        engine.gifts = engine.gifts.filter((gf) => now - gf.t0 < LIFE);
+      }
+      const giftBackend = this.createBackend(this.overlayQueue, engine.shadowSprite, fontString, engine.St);
       for (const gf of engine.gifts) {
         const age = now - gf.t0;
         const w = 1 - eo((age - (LIFE - 2200)) / 2200);
@@ -722,11 +790,13 @@ export class PixiGardenRenderer {
         const w = Math.max(2, S * 0.03);
         this.overlayGfx.rect(engine.cx - w / 2, engine.cy - h / 2, w, h);
         this.overlayGfx.fill({ color: st.C.text, alpha: 1 });
-        if (!this.overlayGfx.parent) {
-          this.overlayLayer.addChild(this.overlayGfx);
-        }
+        overlayGfxUsed = true;
       }
     }
+    if (overlayGfxUsed) {
+      this.overlayQueue.push(this.overlayGfx);
+    }
+    syncLayerChildren(this.overlayLayer, this.overlayQueue);
 
     this.renderer.render({ container: this.stage });
   }
@@ -742,35 +812,40 @@ export class PixiGardenRenderer {
     const pc = engine.getPalette(paletteIndex);
     engine.currentDpr = 1;
     this.beginLayerPools();
-    this.butterflyLayer.removeChildren();
-    this.particleLayer.removeChildren();
     this.paintBackdrop(engine, PW, PH, pc, P.letters, P.S, t, 0);
 
     const fontString = engine.getFontFamily();
-    const B = this.createBackend(this.sceneLayer, engine.shadowSprite, fontString, P.S);
+    const B = this.createBackend(this.sceneQueue, engine.shadowSprite, fontString, P.S);
     const { tt, st, skip } = engine.buildPosterState(t, P, pc, B);
     if (skip) {
+      syncLayerChildren(this.sceneLayer, this.sceneQueue);
+      syncLayerChildren(this.butterflyLayer, this.butterflyQueue);
+      syncLayerChildren(this.overlayLayer, this.overlayQueue);
       if (engine.particles && engine.settings.weather !== 'off') {
-      this.paintParticles(engine.particles, engine.settings.weather, pc);
-    }
+        this.paintParticles(engine.particles, engine.settings.weather, pc);
+      } else {
+        syncLayerChildren(this.particleLayer, this.particleQueue);
+      }
 
-    this.renderer.render({ container: this.stage });
+      this.renderer.render({ container: this.stage });
       return;
     }
 
     engine.render(B, tt, st, flowerType);
+    syncLayerChildren(this.sceneLayer, this.sceneQueue);
 
     if (P.preset === 'reach' && engine._light) {
       const [lx, ly] = engine._light;
       const r = P.S * 0.09;
       this.overlayGfx.circle(lx, ly, r);
       this.overlayGfx.fill({ color: st.C.line, alpha: 1 });
-      this.overlayLayer.addChild(this.overlayGfx);
+      this.overlayQueue.push(this.overlayGfx);
     }
     if (P.preset === 'visit') {
-      const bfBackend = this.createBackend(this.butterflyLayer, engine.shadowSprite, fontString, P.S);
+      const bfBackend = this.createBackend(this.butterflyQueue, engine.shadowSprite, fontString, P.S);
       drawPosterButterfly(engine.perch, bfBackend, tt, P, st.C);
     }
+    syncLayerChildren(this.butterflyLayer, this.butterflyQueue);
     if (P.preset === 'typed') {
       const born = st.letters;
       const last = born[born.length - 1];
@@ -782,14 +857,17 @@ export class PixiGardenRenderer {
         const h = 0.8 * S;
         this.overlayGfx.rect(x - w / 2, y - h / 2, w, h);
         this.overlayGfx.fill({ color: st.C.text, alpha: 1 });
-        if (!this.overlayGfx.parent) {
-          this.overlayLayer.addChild(this.overlayGfx);
+        if (this.overlayQueue.indexOf(this.overlayGfx) === -1) {
+          this.overlayQueue.push(this.overlayGfx);
         }
       }
     }
+    syncLayerChildren(this.overlayLayer, this.overlayQueue);
 
     if (engine.particles && engine.settings.weather !== 'off') {
       this.paintParticles(engine.particles, engine.settings.weather, pc);
+    } else {
+      syncLayerChildren(this.particleLayer, this.particleQueue);
     }
 
     this.renderer.render({ container: this.stage });
@@ -858,7 +936,7 @@ export function createPixiGardenRenderer(canvas, { width = 1200, height = 800, d
         preference: ['webgl', 'canvas'],
         webgl: {
           preserveDrawingBuffer: true,
-          powerPreference: 'high-performance',
+          powerPreference: 'default',
         },
         backgroundAlpha: 1,
         backgroundColor: '#000000',

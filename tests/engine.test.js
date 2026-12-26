@@ -13,7 +13,7 @@ import {
   GARDEN_TOOLS,
   FEEDBACK_EMAIL,
 } from '../src/engine/constants.js';
-import { shadeColor, isLight, rng, jit } from '../src/engine/utils.js';
+import { shadeColor, isLight, rng, jit, isLowSpecDevice, getPreferredRenderScale } from '../src/engine/utils.js';
 import { layoutCore } from '../src/engine/layout.js';
 import {
   buildZip,
@@ -26,7 +26,7 @@ import {
   reportFrameProgress,
 } from '../src/engine/exporters.js';
 import { buildMp4File } from '../src/engine/mp4Muxer.js';
-import { createFlowerAnimator } from '../src/engine/flowers.js';
+import { createFlowerAnimator, drawLeaf, strokeRange } from '../src/engine/flowers.js';
 import { GardenEngine } from '../src/engine/gardenEngine.js';
 import { sound } from '../src/engine/audioEngine.js';
 import { ParticleSystem } from '../src/engine/particles.js';
@@ -37,6 +37,8 @@ import {
   NOISE_SIZE,
   generateTileableNoiseData,
   computeInkRimColor,
+  getPreferredInkScale,
+  InkBleedController,
 } from '../src/engine/inkBleed.js';
 import {
   loadSessionCustomPalette,
@@ -672,4 +674,86 @@ test('buildMp4File muxes exact constant-FPS H.264 MP4 boxes with valid stco payl
   const mdatIdx = str.indexOf('mdat');
   assert.equal(chunkOffset, mdatIdx + 4);
   assert.deepEqual(Array.from(bytes.slice(chunkOffset, chunkOffset + 6)), [0, 0, 0, 2, 0, 1]);
+});
+
+test('low-spec render and ink scale helpers cap fillrate cleanly while keeping capable desktops crisp', () => {
+  assert.equal(isLowSpecDevice(4, 8), true);
+  assert.equal(isLowSpecDevice(8, 4), true);
+  assert.equal(isLowSpecDevice(8, 8), false);
+  assert.equal(isLowSpecDevice(null, null), false);
+
+  assert.equal(getPreferredRenderScale(2, 4, 8), 1.5);
+  assert.equal(getPreferredRenderScale(3, 8, 4), 1.5);
+  assert.equal(getPreferredRenderScale(3, 8, 16), 2);
+  assert.equal(getPreferredRenderScale(1, 2, 2), 1);
+
+  assert.equal(getPreferredInkScale(2, 4, 8, false), 1);
+  assert.equal(getPreferredInkScale(3, 8, 16, true), 1);
+  assert.equal(getPreferredInkScale(2, 8, 16, false), 1.5);
+  assert.equal(getPreferredInkScale(1, 8, 16, false), 1);
+});
+
+test('drawLeaf and strokeRange produce exact closed leaf outline and sliced polyline without closures', () => {
+  let filled = null;
+  let stroked = [];
+  const backend = {
+    fill: (pts, col) => { filled = { pts, col }; },
+    stroke: (pts, col, w) => { stroked.push({ pts, col, w }); },
+  };
+  drawLeaf(backend, 10, 20, 0, 40, 0.5, { blue: '#123456', vein: '#abcdef' });
+  assert.equal(filled.col, '#123456');
+  assert.equal(filled.pts.length, 26); // 1 base + 11 upper + 2 tip + 11 lower + 1 base
+  assert.deepEqual(filled.pts[0], [10, 20]);
+  assert.deepEqual(filled.pts[25], [10, 20]);
+  assert.deepEqual(filled.pts[12], [50, 20]);
+  assert.deepEqual(filled.pts[13], [50, 20]);
+  assert.equal(stroked.length, 1);
+  assert.equal(stroked[0].pts.length, 9);
+
+  stroked = [];
+  strokeRange(backend, [[0, 0], [10, 0], [20, 0]], 0.25, 0.75, '#000000', 2);
+  assert.equal(stroked.length, 1);
+  assert.deepEqual(stroked[0].pts, [[5, 0], [10, 0], [15, 0]]);
+});
+
+test('InkBleedController.runFallback uses a sibling 2D canvas when the main canvas is WebGL-locked', () => {
+  const prevDoc = globalThis.document;
+  const prevRaf = globalThis.requestAnimationFrame;
+  let drawn = false;
+  let inserted = null;
+  const makeFakeCanvas = (ctx2d) => ({
+    width: 300,
+    height: 150,
+    className: 'ink-bleed-overlay',
+    style: {},
+    setAttribute() {},
+    getContext: (type) => (type === '2d' ? ctx2d : null),
+    remove() {},
+    parentNode: {
+      insertBefore(node) { inserted = node; },
+    },
+  });
+  const siblingCtx = {
+    clearRect() {},
+    drawImage() { drawn = true; },
+  };
+  const siblingCanvas = makeFakeCanvas(siblingCtx);
+  const lockedCanvas = makeFakeCanvas(null);
+
+  globalThis.document = { createElement: () => siblingCanvas };
+  globalThis.requestAnimationFrame = (cb) => { cb(0); return 1; };
+
+  try {
+    const ctrl = new InkBleedController(lockedCanvas);
+    ctrl.runFallback({ width: 300, height: 150 });
+    assert.equal(inserted, siblingCanvas);
+    assert.equal(drawn, true);
+    assert.equal(lockedCanvas.style.display, 'none');
+    assert.equal(siblingCanvas.style.display, 'block');
+    assert.equal(siblingCanvas.style.opacity, '0');
+    ctrl.destroy();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.requestAnimationFrame = prevRaf;
+  }
 });

@@ -2,6 +2,15 @@ import { KINDS } from './constants.js';
 import { spr, eo, at, shadeColor, createCanvasBackend } from './utils.js';
 
 /** Stroke a normalized [a, b] sub-range of polyline P. */
+function lerpPolylinePoint(P, n, t) {
+  const i = Math.max(0, Math.min(n - 1, Math.floor(t)));
+  const f = Math.max(0, Math.min(1, t - i));
+  const p0 = P[i];
+  const p1 = P[i + 1] || p0;
+  if (!p0 || !p1) return p0 || p1 || [0, 0];
+  return [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f];
+}
+
 export function strokeRange(B, P, a, b, col, w) {
   if (!P || P.length < 2) return;
   const u0 = Math.max(0, Math.min(1, a || 0));
@@ -10,19 +19,11 @@ export function strokeRange(B, P, a, b, col, w) {
   const n = P.length - 1;
   const ia = u0 * n;
   const ib = u1 * n;
-  const lerp = (t) => {
-    const i = Math.max(0, Math.min(n - 1, Math.floor(t)));
-    const f = Math.max(0, Math.min(1, t - i));
-    const p0 = P[i];
-    const p1 = P[i + 1] || p0;
-    if (!p0 || !p1) return p0 || p1 || [0, 0];
-    return [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f];
-  };
-  const pts = [lerp(ia)];
+  const pts = [lerpPolylinePoint(P, n, ia)];
   for (let i = Math.floor(ia) + 1; i < ib; i++) {
     if (P[i]) pts.push(P[i]);
   }
-  pts.push(lerp(ib));
+  pts.push(lerpPolylinePoint(P, n, ib));
   if (pts.length >= 2) B.stroke(pts, col, w);
 }
 
@@ -41,27 +42,33 @@ export function drawLeaf(B, bx, by, a, L, bend, cc) {
   const sa = Math.sin(a);
   const px = -sa;
   const py = ca;
-  const ax = (u) => {
-    const b = Math.sin(Math.PI * u) * bend * 0.15 * L;
-    return [bx + ca * u * L + px * b, by + sa * u * L + py * b];
-  };
-  const hw = (u) => L * 0.18 * Math.sin(Math.PI * Math.pow(u, 0.8));
+  const bendAmp = bend * 0.15 * L;
+  const hwAmp = L * 0.18;
   const N = 12;
-  const s1 = [];
-  const s2 = [];
-  for (let i = 0; i <= N; i++) {
+  const base = [bx, by];
+  const tip = [bx + ca * L, by + sa * L];
+  const outline = new Array(N * 2 + 2);
+  outline[0] = base;
+  outline[N] = tip;
+  outline[N + 1] = tip;
+  outline[N * 2 + 1] = base;
+  for (let i = 1; i < N; i++) {
     const u = i / N;
-    const c = ax(u);
-    const w = hw(u);
-    s1.push([c[0] + px * w, c[1] + py * w]);
-    s2.push([c[0] - px * w, c[1] - py * w]);
+    const b = Math.sin(Math.PI * u) * bendAmp;
+    const cx = bx + ca * u * L + px * b;
+    const cy = by + sa * u * L + py * b;
+    const w = hwAmp * Math.sin(Math.PI * Math.pow(u, 0.8));
+    outline[i] = [cx + px * w, cy + py * w];
+    outline[N * 2 + 1 - i] = [cx - px * w, cy - py * w];
   }
-  const tip = ax(1);
-  const base = ax(0);
-  B.fill([base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base], cc.blue);
+  B.fill(outline, cc.blue);
   if (L > 6) {
-    const v = [];
-    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.72 * i) / 8));
+    const v = new Array(9);
+    for (let i = 0; i <= 8; i++) {
+      const u = 0.08 + (0.72 * i) / 8;
+      const b = Math.sin(Math.PI * u) * bendAmp;
+      v[i] = [bx + ca * u * L + px * b, by + sa * u * L + py * b];
+    }
     B.stroke(v, cc.vein, Math.max(0.8, L * 0.03));
   }
 }

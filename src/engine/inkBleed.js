@@ -1,4 +1,11 @@
-import { shadeColor } from './utils.js';
+import { shadeColor, isLowSpecDevice } from './utils.js';
+
+/** Cap ink-bleed overlay internal resolution on low-spec/mobile devices (soft shader edge stays visually identical). */
+export function getPreferredInkScale(dpr = 1, cores, memory, isMobile = false) {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  if (isMobile || isLowSpecDevice(cores, memory)) return 1;
+  return Math.min(safeDpr, 1.5);
+}
 
 export const NOISE_SIZE = 256;
 export const NOISE_CELLS = 32;
@@ -135,7 +142,7 @@ void main() {
 `;
 
 const INK_FRAG = `#version 300 es
-precision highp float;
+precision mediump float;
 precision highp int;
 
 uniform sampler2D uFrom;
@@ -143,15 +150,15 @@ uniform sampler2D uTo;
 uniform sampler2D uNoise;
 uniform float uFromFlipY;
 uniform float uCompositeMode;
-uniform float uCanvasScale;
-uniform vec2 uRes;
+uniform highp float uCanvasScale;
+uniform highp vec2 uRes;
 
-uniform vec2 uCenter;
-uniform float uRadius;
-uniform float uCleanup;
-uniform float uTime;
-uniform float uRef;
-uniform vec2 uSeed;
+uniform highp vec2 uCenter;
+uniform highp float uRadius;
+uniform highp float uCleanup;
+uniform highp float uTime;
+uniform highp float uRef;
+uniform highp vec2 uSeed;
 uniform mat2 uSeedRot;
 
 uniform float uTendril;
@@ -172,50 +179,50 @@ const float SPECK_PX = 18.0;
 const float HAZE_PX = 16.0;
 const float INV_CELLS = 1.0 / ${NOISE_CELLS.toFixed(1)};
 
-float gnoise(vec2 p) {
+float gnoise(highp vec2 p) {
   return textureLod(uNoise, p * INV_CELLS, 0.0).r * 2.0 - 1.0;
 }
 
-float gnoise2(vec2 p) {
+float gnoise2(highp vec2 p) {
   return textureLod(uNoise, p * INV_CELLS, 0.0).g * 2.0 - 1.0;
 }
 
 const mat2 OCT = mat2(0.8, 0.6, -0.6, 0.8) * 2.03;
 
-float fbm3(vec2 p) {
+float fbm3(highp vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 3; i++) { s += a * gnoise(p); p = OCT * p + 17.13; a *= 0.5; }
   return s / 0.875;
 }
 
-float fbm4(vec2 p) {
+float fbm4(highp vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 4; i++) { s += a * gnoise(p); p = OCT * p + 17.13; a *= 0.5; }
   return s / 0.9375;
 }
 
-float fbm5(vec2 p) {
+float fbm5(highp vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 5; i++) { s += a * gnoise(p); p = OCT * p + 17.13; a *= 0.5; }
   return s / 0.96875;
 }
 
-vec3 sampleTex(sampler2D tex, float flipY, vec2 uvTopLeft) {
-  vec2 uv = flipY > 0.5 ? vec2(uvTopLeft.x, 1.0 - uvTopLeft.y) : uvTopLeft;
+vec3 sampleTex(sampler2D tex, float flipY, highp vec2 uvTopLeft) {
+  highp vec2 uv = flipY > 0.5 ? vec2(uvTopLeft.x, 1.0 - uvTopLeft.y) : uvTopLeft;
   return texture(tex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
 }
 
 void main() {
-  vec2 devPx = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec2 uvTopLeft = devPx / max(uRes, vec2(1.0));
-  vec2 css = devPx / max(uCanvasScale, 0.1);
-  vec2 rel = css - uCenter;
-  float d = length(rel);
-  float R = uRadius;
-  float cleanup = uCleanup;
+  highp vec2 devPx = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  highp vec2 uvTopLeft = devPx / max(uRes, vec2(1.0));
+  highp vec2 css = devPx / max(uCanvasScale, 0.1);
+  highp vec2 rel = css - uCenter;
+  highp float d = length(rel);
+  highp float R = uRadius;
+  highp float cleanup = uCleanup;
 
-  float inner = R * (1.0 - A_SUM) + cleanup - FIBRE_PX - THIN_MAX_PX - uSoftness * 2.0;
-  float outer = R * (1.0 + A_SUM) * (1.0 + TENDRIL_REACH * uTendril) + cleanup + FIBRE_PX + SPECK_PX + uSoftness * 2.0;
+  highp float inner = R * (1.0 - A_SUM) + cleanup - FIBRE_PX - THIN_MAX_PX - uSoftness * 2.0;
+  highp float outer = R * (1.0 + A_SUM) * (1.0 + TENDRIL_REACH * uTendril) + cleanup + FIBRE_PX + SPECK_PX + uSoftness * 2.0;
 
   if (d < inner) {
     if (uCompositeMode > 0.5) {
@@ -231,37 +238,37 @@ void main() {
     return;
   }
 
-  float t = uTime * uDrift;
-  vec2 p = rel / max(uRef, 1.0);
-  vec2 dir = uSeedRot * (rel / max(d, 1e-3));
+  highp float t = uTime * uDrift;
+  highp vec2 p = rel / max(uRef, 1.0);
+  highp vec2 dir = uSeedRot * (rel / max(d, 1e-3));
   float ns = uNoiseScale;
 
-  vec2 q = p * (2.4 * ns) + uSeed;
+  highp vec2 q = p * (2.4 * ns) + uSeed;
   vec2 w = vec2(
     fbm3(q + vec2(0.0, 0.31 * t)),
     fbm3(q + vec2(5.2, 1.3) - vec2(0.27 * t, 0.0))
   );
 
   float blob = fbm5(q + 2.3 * w + vec2(0.12 * t, -0.08 * t));
-  vec2 lq = dir * 0.9 + uSeed.yx * 0.37 + vec2(0.06 * t);
+  highp vec2 lq = dir * 0.9 + uSeed.yx * 0.37 + vec2(0.06 * t);
   float lobes = gnoise(lq) * 0.75 + gnoise(lq * 2.1 + 9.1) * 0.25;
   float reach = clamp(1.0 + A_LOBE * 1.6 * lobes + A_BLOB * 1.5 * blob, 1.0 - A_SUM, 1.0 + A_SUM);
-  float f = d - R * reach;
+  highp float f = d - R * reach;
 
   float gate = smoothstep(-0.35, 0.4, fbm3(dir * 1.6 + uSeed * 0.61 + 3.7));
-  vec2 tq = dir * (2.2 * ns) + (d / max(uRef, 1.0)) * vec2(2.6, -1.9) * ns + 1.2 * w + uSeed * 1.7 + vec2(0.0, 0.18 * t);
+  highp vec2 tq = dir * (2.2 * ns) + (d / max(uRef, 1.0)) * vec2(2.6, -1.9) * ns + 1.2 * w + uSeed * 1.7 + vec2(0.0, 0.18 * t);
   float n = fbm4(tq);
-  float ridgePx = abs(n) * max(d, 24.0) / (4.0 * ns);
+  highp float ridgePx = abs(n) * max(d, 24.0) / (4.0 * ns);
   float lenN = gnoise(dir * 3.1 + uSeed * 0.43 + vec2(0.1 * t)) * 0.5 + 0.5;
-  float L = uTendril * TENDRIL_REACH * R * gate * (0.35 + 0.65 * lenN);
+  highp float L = uTendril * TENDRIL_REACH * R * gate * (0.35 + 0.65 * lenN);
   float along = clamp(f / max(L, 1.0), 0.0, 1.0);
   float width = clamp(R * 0.022, 1.5, 9.0) * (1.0 - along * along) * gate;
-  float ft = max(f - L, ridgePx - width);
+  highp float ft = max(f - L, ridgePx - width);
   float k = 6.0;
   float hh = clamp(0.5 + 0.5 * (ft - f) / k, 0.0, 1.0);
   f = mix(ft, f, hh) - k * hh * (1.0 - hh);
 
-  vec2 fq = css * 0.34 + uSeed * 13.0;
+  highp vec2 fq = css * 0.34 + uSeed * 13.0;
   float fibre = gnoise2(fq) * 0.65 + gnoise2(OCT * fq + 5.3) * 0.35;
   f += fibre * FIBRE_PX;
   f -= cleanup;
@@ -351,6 +358,10 @@ export class InkBleedController {
     this.noiseTex = null;
     this.fromTex = null;
     this.toTex = null;
+    this.fromSize = { w: 0, h: 0 };
+    this.toSize = { w: 0, h: 0 };
+    this.seedRot = new Float32Array(4);
+    this.fallbackCanvas = null;
     this.composites = [];
     this.activeComposite = -1;
     this.lost = false;
@@ -376,7 +387,7 @@ export class InkBleedController {
         depth: false,
         stencil: false,
         preserveDrawingBuffer: false,
-        powerPreference: 'high-performance',
+        powerPreference: 'default',
       });
     } catch {
       gl = null;
@@ -415,6 +426,10 @@ export class InkBleedController {
         this.lost = false;
         this.composites = [];
         this.activeComposite = -1;
+        this.fromSize.w = 0;
+        this.fromSize.h = 0;
+        this.toSize.w = 0;
+        this.toSize.h = 0;
         this.initWebGL();
       };
       this.canvas.addEventListener('webglcontextlost', this.onContextLost);
@@ -458,12 +473,44 @@ export class InkBleedController {
     return c;
   }
 
+  releaseComposites() {
+    if (!this.gl || !this.composites || this.composites.length === 0) return;
+    try {
+      const gl = this.gl;
+      for (const c of this.composites) {
+        if (c.texture) gl.deleteTexture(c.texture);
+        if (c.framebuffer) gl.deleteFramebuffer(c.framebuffer);
+      }
+    } catch {
+      // Ignore GL teardown errors on context loss
+    }
+    this.composites = [];
+    this.activeComposite = -1;
+  }
+
+  uploadCanvasTexture(tex, sizeTracker, sourceCanvas) {
+    const gl = this.gl;
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (sizeTracker.w === sw && sizeTracker.h === sh) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+      sizeTracker.w = sw;
+      sizeTracker.h = sh;
+    }
+  }
+
   resize() {
-    if (!this.canvas || typeof window === 'undefined') return;
+    if (!this.canvas || typeof window === 'undefined') return null;
     const rect = this.canvas.getBoundingClientRect();
     const cssW = rect.width > 0 ? rect.width : window.innerWidth || 1200;
     const cssH = rect.height > 0 ? rect.height : window.innerHeight || 800;
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const isMobile =
+      cssW <= 820 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    const scale = getPreferredInkScale(window.devicePixelRatio || 1, undefined, undefined, isMobile);
     const w = Math.max(1, Math.round(cssW * scale));
     const h = Math.max(1, Math.round(cssH * scale));
     if (this.canvas.width !== w) this.canvas.width = w;
@@ -471,6 +518,7 @@ export class InkBleedController {
     this.cssW = cssW;
     this.cssH = cssH;
     this.canvasScale = cssW > 0 ? w / cssW : scale;
+    return rect;
   }
 
   prefersReducedMotion() {
@@ -491,11 +539,10 @@ export class InkBleedController {
       return;
     }
 
-    // Ensure the overlay is laid out before measuring bounds for origin coordinates.
+    // Ensure the overlay is laid out before measuring bounds once for origin coordinates.
     this.canvas.style.transition = 'none';
     this.canvas.style.display = 'block';
-    this.resize();
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.resize() || { left: 0, top: 0 };
     const localPoint = origin
       ? { x: origin.x - rect.left, y: origin.y - rect.top }
       : { x: this.cssW / 2, y: this.cssH / 2 };
@@ -522,8 +569,7 @@ export class InkBleedController {
     if (this.activeFrame && this.fadeStart === 0) {
       // Interrupted mid-spread: bake current mid-spread state into an offscreen FBO.
       try {
-        gl.bindTexture(gl.TEXTURE_2D, this.toTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+        this.uploadCanvasTexture(this.toTex, this.toSize, sourceCanvas);
 
         const nextIdx = this.activeComposite === 0 ? 1 : 0;
         const target = this.ensureComposite(nextIdx);
@@ -539,8 +585,7 @@ export class InkBleedController {
 
     if (!useComposite) {
       try {
-        gl.bindTexture(gl.TEXTURE_2D, this.fromTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+        this.uploadCanvasTexture(this.fromTex, this.fromSize, sourceCanvas);
       } catch {
         this.runFallback(sourceCanvas);
         return;
@@ -647,7 +692,11 @@ export class InkBleedController {
     gl.uniform1f(u('uTime'), timeSec);
     gl.uniform1f(u('uRef'), Math.max(this.cssW, this.cssH));
     gl.uniform2f(u('uSeed'), f.seed.x, f.seed.y);
-    gl.uniformMatrix2fv(u('uSeedRot'), false, [f.seed.cos, f.seed.sin, -f.seed.sin, f.seed.cos]);
+    this.seedRot[0] = f.seed.cos;
+    this.seedRot[1] = f.seed.sin;
+    this.seedRot[2] = -f.seed.sin;
+    this.seedRot[3] = f.seed.cos;
+    gl.uniformMatrix2fv(u('uSeedRot'), false, this.seedRot);
     gl.uniform1f(u('uTendril'), INK_SPREAD.tendril);
     gl.uniform1f(u('uNoiseScale'), INK_SPREAD.noiseScale);
     gl.uniform1f(u('uSoftness'), INK_SPREAD.softness);
@@ -657,26 +706,51 @@ export class InkBleedController {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** Lightweight 2D snapshot cross-fade fallback when WebGL2 or motion is unavailable. */
+  /** Lightweight 2D snapshot cross-fade fallback when WebGL2 is unavailable or lost. */
   runFallback(sourceCanvas) {
     this.cancel();
     if (!this.canvas || !sourceCanvas) return;
     if (this.prefersReducedMotion()) return;
-    // WebGL-locked canvases return null for getContext('2d'); bail cleanly in that case.
-    const ctx = this.canvas.getContext('2d');
+    // WebGL-locked canvases return null for getContext('2d'); use a sibling 2D canvas so the cross-fade always works.
+    let targetCanvas = this.canvas;
+    let ctx = null;
+    try {
+      ctx = targetCanvas.getContext('2d');
+    } catch {
+      ctx = null;
+    }
+    if (!ctx && typeof document !== 'undefined') {
+      if (!this.fallbackCanvas) {
+        const fb = document.createElement('canvas');
+        fb.className = this.canvas.className;
+        fb.setAttribute('aria-hidden', 'true');
+        this.canvas.parentNode?.insertBefore(fb, this.canvas.nextSibling);
+        this.fallbackCanvas = fb;
+      }
+      targetCanvas = this.fallbackCanvas;
+      targetCanvas.width = this.canvas.width || Math.max(1, sourceCanvas.width);
+      targetCanvas.height = this.canvas.height || Math.max(1, sourceCanvas.height);
+      ctx = targetCanvas.getContext('2d');
+      this.canvas.style.display = 'none';
+    }
     if (!ctx) {
       this.hide();
       return;
     }
-    this.canvas.style.transition = 'none';
-    this.canvas.style.opacity = '1';
-    this.canvas.style.display = 'block';
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.drawImage(sourceCanvas, 0, 0, this.canvas.width, this.canvas.height);
+    targetCanvas.style.transition = 'none';
+    targetCanvas.style.opacity = '1';
+    targetCanvas.style.display = 'block';
+    ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+    try {
+      ctx.drawImage(sourceCanvas, 0, 0, targetCanvas.width, targetCanvas.height);
+    } catch {
+      this.hide();
+      return;
+    }
     requestAnimationFrame(() => {
-      if (!this.canvas) return;
-      this.canvas.style.transition = `opacity ${INK_SPREAD.cssFadeMs}ms ease-out`;
-      this.canvas.style.opacity = '0';
+      if (!targetCanvas) return;
+      targetCanvas.style.transition = `opacity ${INK_SPREAD.cssFadeMs}ms ease-out`;
+      targetCanvas.style.opacity = '0';
       this.fallbackTimer = setTimeout(() => this.hide(), INK_SPREAD.cssFadeMs + 40);
     });
   }
@@ -704,23 +778,26 @@ export class InkBleedController {
       this.canvas.style.display = 'none';
       this.canvas.style.opacity = '0';
     }
+    if (this.fallbackCanvas) {
+      this.fallbackCanvas.style.display = 'none';
+      this.fallbackCanvas.style.opacity = '0';
+    }
+    this.releaseComposites();
   }
 
   destroy() {
     this.cancel();
+    if (this.fallbackCanvas) {
+      this.fallbackCanvas.remove?.();
+      this.fallbackCanvas = null;
+    }
     if (this.gl) {
       try {
         const gl = this.gl;
         if (this.noiseTex) gl.deleteTexture(this.noiseTex);
         if (this.fromTex) gl.deleteTexture(this.fromTex);
         if (this.toTex) gl.deleteTexture(this.toTex);
-        if (this.composites) {
-          for (const c of this.composites) {
-            if (c.texture) gl.deleteTexture(c.texture);
-            if (c.framebuffer) gl.deleteFramebuffer(c.framebuffer);
-          }
-          this.composites = [];
-        }
+        this.releaseComposites();
         if (this.vao) gl.deleteVertexArray(this.vao);
         if (this.program?.program) gl.deleteProgram(this.program.program);
       } catch {
